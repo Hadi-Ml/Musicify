@@ -1,0 +1,20 @@
+# Dependencies / build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Local env
+.env
+.env.*
+!.env.example
+
+# Sample audio (copyrighted, local-only).
+# The generated, license-clean demo is explicitly kept.
+/samples/*
+!/samples/demo/
+
+# Logs / editor
+*.log
+.DS_Store
+.vscode/
+.idea/

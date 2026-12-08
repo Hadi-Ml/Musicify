@@ -1,0 +1,204 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+
+import type { EditorLine } from '@/utils/lyricsPatch'
+import { formatTimestamp, parseTimestamp } from '@/utils/time'
+
+const props = defineProps<{
+  open: boolean
+  disabled: boolean
+  lines: EditorLine[]
+  currentIndex: number
+  currentTimeMs: number
+  dirty: boolean
+  formatLabel: string
+}>()
+
+const emit = defineEmits<{
+  close: []
+  stamp: [index: number]
+  nudge: [index: number, deltaMs: number]
+  seek: [index: number]
+  setTime: [index: number, ms: number]
+  reset: []
+}>()
+
+const selectedIndex = ref(0)
+const invalidIndex = ref(-1)
+const listEl = ref<HTMLElement | null>(null)
+
+function clampSelection(): void {
+  if (props.lines.length === 0) {
+    selectedIndex.value = 0
+    return
+  }
+  if (selectedIndex.value < 0 || selectedIndex.value >= props.lines.length) {
+    selectedIndex.value = props.lines.length - 1
+  }
+}
+
+function select(index: number): void {
+  selectedIndex.value = index
+  const row = listEl.value?.querySelector<HTMLElement>(`[data-row="${index}"]`)
+  row?.scrollIntoView({ block: 'nearest' })
+}
+
+function stampAt(index: number): void {
+  if (props.disabled || index < 0 || index >= props.lines.length) return
+  emit('stamp', index)
+  if (index + 1 < props.lines.length) select(index + 1)
+}
+
+function commitInput(line: EditorLine, event: Event): void {
+  const input = event.target as HTMLInputElement
+  const parsed = parseTimestamp(input.value)
+  if (parsed === null) {
+    invalidIndex.value = line.index
+    input.value = formatTimestamp(line.startMs)
+    return
+  }
+  invalidIndex.value = -1
+  emit('setTime', line.index, parsed)
+}
+
+function handleKeydown(event: KeyboardEvent): void {
+  if (!props.open || props.disabled) return
+  if (event.code !== 'Space' || event.repeat) return
+
+  const target = event.target as HTMLElement | null
+  if (target?.closest('input, textarea, select, button, audio, [contenteditable="true"]')) return
+
+  event.preventDefault()
+  stampAt(selectedIndex.value)
+}
+
+watch(
+  () => props.lines,
+  () => clampSelection(),
+  { deep: false },
+)
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  if (props.currentIndex >= 0 && props.currentIndex < props.lines.length) {
+    selectedIndex.value = props.currentIndex
+  }
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleKeydown)
+})
+</script>
+
+<template>
+  <section class="editor" aria-label="Lyric timing editor">
+    <header class="editor__header">
+      <div>
+        <h2 class="editor__title">Timing editor</h2>
+        <p class="editor__subtitle">
+          {{ formatLabel }} · {{ lines.length }} lines ·
+          <span :class="['editor__dirty', { 'editor__dirty--on': dirty }]">
+            {{ dirty ? 'unsaved-to-backend (local only)' : 'original timings' }}
+          </span>
+        </p>
+      </div>
+      <button class="button button--ghost" type="button" @click="emit('close')">Close</button>
+    </header>
+
+    <div class="editor__hint">
+      <span class="editor__kbd">Space</span>
+      stamps the selected line at the playhead and advances. Click a row to select it.
+    </div>
+
+    <div ref="listEl" class="editor__list">
+      <div
+        v-for="line in lines"
+        :key="line.index"
+        :data-row="line.index"
+        :class="[
+          'editor-row',
+          {
+            'editor-row--selected': selectedIndex === line.index,
+            'editor-row--current': currentIndex === line.index,
+            'editor-row--edited': line.startMs !== line.originalStartMs,
+          },
+        ]"
+        @click="select(line.index)"
+      >
+        <span class="editor-row__index">{{ String(line.index + 1).padStart(2, '0') }}</span>
+
+        <input
+          class="editor-row__time"
+          :class="{ 'editor-row__time--invalid': invalidIndex === line.index }"
+          type="text"
+          inputmode="decimal"
+          :value="formatTimestamp(line.startMs)"
+          :aria-label="`Timestamp for line ${line.index + 1}`"
+          @click.stop
+          @change="commitInput(line, $event)"
+          @keydown.enter="($event.target as HTMLInputElement).blur()"
+        />
+
+        <span class="editor-row__text">
+          {{ line.text || '—' }}
+          <span v-if="line.wordCount > 0" class="editor-row__words">
+            {{ line.wordCount }} words
+          </span>
+        </span>
+
+        <div class="editor-row__actions" @click.stop>
+          <button
+            class="icon-button"
+            type="button"
+            title="Seek here"
+            @click="emit('seek', line.index)"
+          >
+            ↦
+          </button>
+          <button
+            class="icon-button"
+            type="button"
+            title="Nudge -100 ms"
+            @click="emit('nudge', line.index, -100)"
+          >
+            −100
+          </button>
+          <button
+            class="icon-button"
+            type="button"
+            title="Nudge -10 ms"
+            @click="emit('nudge', line.index, -10)"
+          >
+            −10
+          </button>
+          <button
+            class="icon-button"
+            type="button"
+            title="Nudge +10 ms"
+            @click="emit('nudge', line.index, 10)"
+          >
+            +10
+          </button>
+          <button
+            class="icon-button"
+            type="button"
+            title="Nudge +100 ms"
+            @click="emit('nudge', line.index, 100)"
+          >
+            +100
+          </button>
+          <button class="button button--stamp" type="button" @click="stampAt(line.index)">
+            Stamp
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <footer class="editor__footer">
+      <span class="editor__clock">Playhead {{ formatTimestamp(currentTimeMs) }}</span>
+      <button class="button button--danger-ghost" type="button" @click="emit('reset')">
+        Reset timings
+      </button>
+    </footer>
+  </section>
+</template>
