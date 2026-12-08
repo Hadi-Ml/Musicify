@@ -12,7 +12,7 @@ dist/
 # The generated, license-clean demo is explicitly kept.
 /samples/*
 !/samples/demo/
-
+Sample/*
 # Logs / editor
 *.log
 .DS_Store
