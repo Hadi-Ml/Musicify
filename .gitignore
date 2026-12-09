@@ -1,3 +1,9 @@
+# Dependencies / build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Local env
 # Python
 __pycache__/
 *.py[cod]
@@ -20,6 +26,16 @@ staticfiles/
 .env.*
 !.env.example
 
+# Sample audio (copyrighted, local-only).
+# The generated, license-clean demo is explicitly kept.
+/samples/*
+!/samples/demo/
+Sample/*
+# Logs / editor
+*.log
+.DS_Store
+.vscode/
+.idea/
 # Node / frontend (Phase 1)
 node_modules/
 dist/

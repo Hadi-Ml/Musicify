@@ -1,6 +1,24 @@
 name: musicify
 
 services:
+# resolved merge conflict (added frontend service here )
+   frontend:
+      build:
+        context: ./frontend
+        dockerfile: Dockerfile
+      working_dir: /workspace/frontend
+      command: ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+      ports:
+        - "5173:5173"
+      volumes:
+        # Whole repo so Vite can serve ../samples as its dev publicDir.
+        - .:/workspace
+        # Keep container-installed dependencies out of the host tree.
+        - frontend_node_modules:/workspace/frontend/node_modules
+      environment:
+        # Point this at a streaming endpoint later; keep empty for local /samples.
+        VITE_MEDIA_BASE_URL: ""
+  
   db:
     image: postgres:16-alpine
     environment:
@@ -75,3 +93,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  frontend_node_modules:

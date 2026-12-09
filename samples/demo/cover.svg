@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Word Sync Demo cover art">
+  <defs>
+    <radialGradient id="aurora" cx="26%" cy="20%" r="88%">
+      <stop offset="0%" stop-color="#ff4d9d" stop-opacity="0.95"/>
+      <stop offset="52%" stop-color="#7c3aed" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#120b2e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cyanGlow" cx="82%" cy="76%" r="72%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.75"/>
+      <stop offset="68%" stop-color="#0e7490" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#0e7490" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffd166"/>
+      <stop offset="42%" stop-color="#ff4d9d"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="28"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="1200" fill="#100a26"/>
+  <rect width="1200" height="1200" fill="url(#aurora)"/>
+  <rect width="1200" height="1200" fill="url(#cyanGlow)"/>
+
+  <circle cx="240" cy="250" r="170" fill="#ff4d9d" opacity="0.22" filter="url(#soft)"/>
+  <circle cx="960" cy="860" r="210" fill="#22d3ee" opacity="0.18" filter="url(#soft)"/>
+
+  <g opacity="0.28" stroke="#ffffff" stroke-width="1.5">
+    <path d="M0 200h1200M0 340h1200M0 480h1200M0 620h1200M0 760h1200M0 900h1200M0 1040h1200"/>
+    <path d="M160 0v1200M360 0v1200M560 0v1200M760 0v1200M960 0v1200"/>
+  </g>
+
+  <g transform="translate(120 690)">
+    <path d="M0 130h90l46-120 78 250 62-176 54 128 68-210 74 258 50-130h488"
+          fill="none" stroke="url(#wave)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
+  </g>
+
+  <g transform="translate(120 150)">
+    <rect width="246" height="66" rx="33" fill="#ffffff" opacity="0.1"/>
+    <text x="34" y="44" fill="#f8f5ff" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="25" font-weight="700" letter-spacing="8">MUSICIFY</text>
+  </g>
+
+  <g transform="translate(120 1040)">
+    <text x="0" y="0" fill="#ffffff" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="92" font-weight="800" letter-spacing="-4">WORD SYNC</text>
+    <text x="2" y="66" fill="#ff9ec9" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="30" font-weight="600" letter-spacing="14">LICENSE-CLEAN DEMO</text>
+  </g>
+
+  <g transform="translate(930 120)">
+    <circle cx="70" cy="70" r="70" fill="#0b0618" opacity="0.55"/>
+    <circle cx="70" cy="70" r="70" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="2"/>
+    <path d="M56 42l52 28-52 28z" fill="#ffffff"/>
+  </g>
+
+  <rect width="1200" height="1200" fill="url(#sheen)"/>
+</svg>
