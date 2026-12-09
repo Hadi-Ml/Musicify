@@ -33,6 +33,7 @@ export async function loadSong(songId: string): Promise<ResolvedSong | null> {
   await delay(140)
 
   const audioUrl = mediaUrl(definition.audioFile)
+  const posterUrl = definition.posterFile ? mediaUrl(definition.posterFile) : null
 
   if (definition.lyricsSource === 'local-demo') {
     const content = normalizeLrc(demoLrc)
@@ -40,6 +41,7 @@ export async function loadSong(songId: string): Promise<ResolvedSong | null> {
     return {
       ...definition,
       audioUrl,
+      posterUrl,
       lyrics: {
         content,
         format,
@@ -55,11 +57,12 @@ export async function loadSong(songId: string): Promise<ResolvedSong | null> {
     return {
       ...definition,
       audioUrl,
+      posterUrl,
       lyrics: null,
       lyricsError: 'No lyric provider configured for this song.',
     }
   }
 
   const { lyrics, error } = await resolveLyrics(definition.lrclib)
-  return { ...definition, audioUrl, lyrics, lyricsError: error }
+  return { ...definition, audioUrl, posterUrl, lyrics, lyricsError: error }
 }

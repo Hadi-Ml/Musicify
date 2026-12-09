@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "covers": "node scripts/extract-covers.mjs"
   },
   "dependencies": {
     "lyrica": "^1.0.9",

@@ -20,6 +20,9 @@ const emit = defineEmits<{
   nudge: [index: number, deltaMs: number]
   seek: [index: number]
   setTime: [index: number, ms: number]
+  updateText: [index: number, text: string]
+  addLine: [afterIndex: number]
+  removeLine: [index: number]
   reset: []
 }>()
 
@@ -61,6 +64,30 @@ function commitInput(line: EditorLine, event: Event): void {
   emit('setTime', line.index, parsed)
 }
 
+function commitText(line: EditorLine, event: Event): void {
+  const input = event.target as HTMLInputElement
+  if (input.value === line.text) return
+  emit('updateText', line.index, input.value)
+}
+
+function addAfter(index: number): void {
+  if (props.disabled) return
+  emit('addLine', index)
+  select(Math.min(index + 1, props.lines.length))
+}
+
+function addAtEnd(): void {
+  if (props.disabled || props.lines.length === 0) return
+  emit('addLine', props.lines.length - 1)
+  select(props.lines.length)
+}
+
+function removeAt(index: number): void {
+  if (props.disabled || props.lines.length <= 1) return
+  emit('removeLine', index)
+  select(Math.max(0, index - 1))
+}
+
 function handleKeydown(event: KeyboardEvent): void {
   if (!props.open || props.disabled) return
   if (event.code !== 'Space' || event.repeat) return
@@ -94,11 +121,11 @@ onBeforeUnmount(() => {
   <section class="editor" aria-label="Lyric timing editor">
     <header class="editor__header">
       <div>
-        <h2 class="editor__title">Timing editor</h2>
+        <h2 class="editor__title">Lyric editor</h2>
         <p class="editor__subtitle">
           {{ formatLabel }} · {{ lines.length }} lines ·
           <span :class="['editor__dirty', { 'editor__dirty--on': dirty }]">
-            {{ dirty ? 'unsaved-to-backend (local only)' : 'original timings' }}
+            {{ dirty ? 'unsaved-to-backend (local only)' : 'original lyrics' }}
           </span>
         </p>
       </div>
@@ -107,7 +134,8 @@ onBeforeUnmount(() => {
 
     <div class="editor__hint">
       <span class="editor__kbd">Space</span>
-      stamps the selected line at the playhead and advances. Click a row to select it.
+      stamps the selected line at the playhead and advances. Edit the lyric text inline, or insert
+      and delete lines. Click a row to select it.
     </div>
 
     <div ref="listEl" class="editor__list">
@@ -139,12 +167,20 @@ onBeforeUnmount(() => {
           @keydown.enter="($event.target as HTMLInputElement).blur()"
         />
 
-        <span class="editor-row__text">
-          {{ line.text || '—' }}
+        <div class="editor-row__lyric" @click.stop>
+          <input
+            class="editor-row__text"
+            type="text"
+            :value="line.text"
+            placeholder="Empty line"
+            :aria-label="`Lyric text for line ${line.index + 1}`"
+            @change="commitText(line, $event)"
+            @keydown.enter="($event.target as HTMLInputElement).blur()"
+          />
           <span v-if="line.wordCount > 0" class="editor-row__words">
             {{ line.wordCount }} words
           </span>
-        </span>
+        </div>
 
         <div class="editor-row__actions" @click.stop>
           <button
@@ -154,6 +190,15 @@ onBeforeUnmount(() => {
             @click="emit('seek', line.index)"
           >
             ↦
+          </button>
+          <button
+            class="icon-button icon-button--add"
+            type="button"
+            title="Insert a line after this row"
+            :disabled="disabled"
+            @click="addAfter(line.index)"
+          >
+            ＋
           </button>
           <button
             class="icon-button"
@@ -190,15 +235,34 @@ onBeforeUnmount(() => {
           <button class="button button--stamp" type="button" @click="stampAt(line.index)">
             Stamp
           </button>
+          <button
+            class="icon-button icon-button--danger"
+            type="button"
+            title="Delete this line"
+            :disabled="disabled || lines.length <= 1"
+            @click="removeAt(line.index)"
+          >
+            ×
+          </button>
         </div>
       </div>
     </div>
 
     <footer class="editor__footer">
       <span class="editor__clock">Playhead {{ formatTimestamp(currentTimeMs) }}</span>
-      <button class="button button--danger-ghost" type="button" @click="emit('reset')">
-        Reset timings
-      </button>
+      <div class="editor__footer-actions">
+        <button
+          class="button button--ghost"
+          type="button"
+          :disabled="disabled || lines.length === 0"
+          @click="addAtEnd"
+        >
+          + Add line
+        </button>
+        <button class="button button--danger-ghost" type="button" @click="emit('reset')">
+          Reset lyrics
+        </button>
+      </div>
     </footer>
   </section>
 </template>

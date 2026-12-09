@@ -5,11 +5,21 @@ import { usePlayerStore } from '@/stores/player'
 import { clearSavedEdits, readSavedEdits, writeSavedEdits } from '@/services/editsStorage'
 import type { LyricFormat, ResolvedLyrics } from '@/types/lyrics'
 import {
+  applySnapshotInPlace,
   applyTimesInPlace,
   buildEditorLines,
+  cloneSnapshot,
+  insertLine,
+  paintActiveLine,
   patchLineStart,
+  removeLine,
+  renderLyricsDom,
+  snapshotLineStarts,
   updateDomLineTimes,
+  updateLineText,
   type EditorLine,
+  type InsertLineResult,
+  type LyricsSnapshot,
 } from '@/utils/lyricsPatch'
 import { roundToCentisecond } from '@/utils/time'
 
@@ -25,8 +35,8 @@ interface LyricEngineOptions {
  *  - keeps one instance alive for a given (audio, container, lyrics) triple;
  *  - patches the live `getData().times` array in place, which its 10 ms sync
  *    loop reads directly — edits apply immediately without re-instantiating;
- *  - lets Vue replace the audio/container nodes on song or epoch changes so an
- *    old instance's anonymous listeners stay attached to detached nodes.
+ *  - rebuilds the rendered lyric nodes after structural text/line edits while
+ *    keeping the same container, so Lyrica's click/scroll listeners survive.
  */
 export function useLyricEngine({ audioEl, lyricsEl }: LyricEngineOptions) {
   const store = usePlayerStore()
@@ -35,8 +45,7 @@ export function useLyricEngine({ audioEl, lyricsEl }: LyricEngineOptions) {
   let attachedAudio: HTMLAudioElement | null = null
   let attachedContainer: HTMLElement | null = null
   let attachedLyrics: ResolvedLyrics | null = null
-  let originalTimes: number[] = []
-  let originalStarts: number[] = []
+  let originalSnapshot: LyricsSnapshot | null = null
   let format: Extract<LyricFormat, 'lrc' | 'enhanced-lrc'> = 'lrc'
   let cleanupAudio: (() => void) | null = null
 
@@ -56,13 +65,66 @@ export function useLyricEngine({ audioEl, lyricsEl }: LyricEngineOptions) {
     store.setPlayback({ currentIndex: current?.[2] ?? -1 })
   }
 
+  function forceResync(): void {
+    // A synthetic `seeked` makes Lyrica run findIndex() again without moving
+    // the playhead. That re-aligns its internal line cursor after a line is
+    // inserted or removed.
+    attachedAudio?.dispatchEvent(new Event('seeked'))
+    refreshIndex()
+  }
+
+  function matchesOriginal(data: ReturnType<Lyrica['getData']>): boolean {
+    const snapshot = originalSnapshot
+    if (!snapshot) return true
+    if (data.times.length !== snapshot.times.length) return false
+    if (data.lines.length !== snapshot.lines.length) return false
+
+    for (let index = 0; index < data.times.length; index += 1) {
+      if (data.times[index] !== snapshot.times[index]) return false
+    }
+
+    for (let index = 0; index < data.lines.length; index += 1) {
+      const current = data.lines[index]
+      const original = snapshot.lines[index]
+      if (Array.isArray(current) || Array.isArray(original)) {
+        if (!Array.isArray(current) || !Array.isArray(original)) return false
+        if (current.length !== original.length) return false
+        for (let word = 0; word < current.length; word += 1) {
+          if (current[word] !== original[word]) return false
+        }
+      } else if (current !== original) {
+        return false
+      }
+    }
+    return true
+  }
+
   function rebuildEditorLines(data: ReturnType<Lyrica['getData']>): void {
+    const originalStarts =
+      originalSnapshot && data.lines.length === originalSnapshot.lines.length
+        ? snapshotLineStarts(originalSnapshot)
+        : []
+
     const lines: EditorLine[] = buildEditorLines(data, trackDurationMs()).map((line, index) => ({
       ...line,
       originalStartMs: originalStarts[index] ?? line.startMs,
     }))
     store.setEditorLines(lines)
-    store.setDirty(data.times.some((time, index) => time !== originalTimes[index]))
+    store.setDirty(!matchesOriginal(data))
+  }
+
+  function persist(data: ReturnType<Lyrica['getData']>): void {
+    writeSavedEdits(store.requestedSongId, format, {
+      lines: data.lines,
+      linesCounts: data.linesCounts,
+      times: data.times,
+    })
+  }
+
+  function rerenderLyrics(data: ReturnType<Lyrica['getData']>): void {
+    if (!attachedContainer) return
+    renderLyricsDom(attachedContainer, data)
+    paintActiveLine(attachedContainer, store.currentIndex)
   }
 
   function teardown(): void {
@@ -77,8 +139,7 @@ export function useLyricEngine({ audioEl, lyricsEl }: LyricEngineOptions) {
     attachedAudio = null
     attachedContainer = null
     attachedLyrics = null
-    originalTimes = []
-    originalStarts = []
+    originalSnapshot = null
     store.setEditorLines([])
     store.setOriginalTimes([])
     store.setDirty(false)
@@ -146,15 +207,29 @@ export function useLyricEngine({ audioEl, lyricsEl }: LyricEngineOptions) {
       instance.pause()
     }
 
-    originalTimes = [...data.times]
-    store.setOriginalTimes(originalTimes)
-    originalStarts = buildEditorLines(data, trackDurationMs()).map((line) => line.startMs)
+    originalSnapshot = cloneSnapshot(data)
+    store.setOriginalTimes([...data.times])
 
     const saved = readSavedEdits(store.requestedSongId)
-    if (saved && saved.format === format && applyTimesInPlace(data, saved.times)) {
-      updateDomLineTimes(container, data)
+    let restored = false
+    if (saved && saved.format === format) {
+      if (saved.version === 2) {
+        const snapshot: LyricsSnapshot = {
+          lines: saved.lines,
+          linesCounts: saved.linesCounts,
+          times: saved.times,
+        }
+        if (applySnapshotInPlace(data, snapshot)) {
+          renderLyricsDom(container, data)
+          restored = true
+        }
+      } else if (applyTimesInPlace(data, saved.times)) {
+        updateDomLineTimes(container, data)
+        restored = true
+      }
     }
 
+    if (restored) paintActiveLine(container, store.currentIndex)
     rebuildEditorLines(data)
 
     if (!audio.paused) instance.start()
@@ -162,6 +237,11 @@ export function useLyricEngine({ audioEl, lyricsEl }: LyricEngineOptions) {
   }
 
   function attachAudio(audio: HTMLAudioElement): () => void {
+    // A newly created element starts at full volume; carry the transport state
+    // across song/lyric refreshes so the slider matches what is audible.
+    audio.volume = store.volume
+    audio.muted = store.muted
+
     const onTimeUpdate = () => {
       store.setPlayback({
         currentTimeMs: audio.currentTime * 1000,
@@ -185,6 +265,9 @@ export function useLyricEngine({ audioEl, lyricsEl }: LyricEngineOptions) {
       refreshIndex()
     }
     const onSeeked = () => refreshIndex()
+    const onVolumeChange = () => {
+      store.setPlayback({ volume: audio.volume, muted: audio.muted })
+    }
     const onError = () => {
       const code = audio.error?.code
       store.setAudioError(
@@ -199,6 +282,7 @@ export function useLyricEngine({ audioEl, lyricsEl }: LyricEngineOptions) {
     audio.addEventListener('play', onPlay)
     audio.addEventListener('pause', onPause)
     audio.addEventListener('seeked', onSeeked)
+    audio.addEventListener('volumechange', onVolumeChange)
     audio.addEventListener('error', onError)
 
     return () => {
@@ -207,6 +291,7 @@ export function useLyricEngine({ audioEl, lyricsEl }: LyricEngineOptions) {
       audio.removeEventListener('play', onPlay)
       audio.removeEventListener('pause', onPause)
       audio.removeEventListener('seeked', onSeeked)
+      audio.removeEventListener('volumechange', onVolumeChange)
       audio.removeEventListener('error', onError)
     }
   }
@@ -227,7 +312,7 @@ export function useLyricEngine({ audioEl, lyricsEl }: LyricEngineOptions) {
 
     updateDomLineTimes(attachedContainer, data)
     rebuildEditorLines(data)
-    writeSavedEdits(store.requestedSongId, format, data.times)
+    persist(data)
     refreshIndex()
   }
 
@@ -237,16 +322,50 @@ export function useLyricEngine({ audioEl, lyricsEl }: LyricEngineOptions) {
     setLineTime(index, roundToCentisecond(line.startMs + deltaMs))
   }
 
-  function resetLineTimes(): void {
-    if (!instance || !attachedContainer || originalTimes.length === 0) return
+  function setLineText(index: number, text: string): void {
+    if (!instance || !attachedContainer) return
     const data = instance.getData()
-    if (!applyTimesInPlace(data, originalTimes)) return
+    if (!updateLineText(data, index, text)) return
 
-    updateDomLineTimes(attachedContainer, data)
+    rerenderLyrics(data)
+    rebuildEditorLines(data)
+    persist(data)
+    refreshIndex()
+  }
+
+  function addLine(afterIndex: number, desiredMs: number): InsertLineResult | null {
+    if (!instance || !attachedContainer) return null
+    const data = instance.getData()
+    const result = insertLine(data, afterIndex, 'New line', desiredMs, trackDurationMs())
+    if (!result) return null
+
+    rerenderLyrics(data)
+    rebuildEditorLines(data)
+    persist(data)
+    forceResync()
+    return result
+  }
+
+  function removeLineAt(index: number): void {
+    if (!instance || !attachedContainer) return
+    const data = instance.getData()
+    if (!removeLine(data, index)) return
+
+    rerenderLyrics(data)
+    rebuildEditorLines(data)
+    persist(data)
+    forceResync()
+  }
+
+  function resetLyrics(): void {
+    if (!instance || !attachedContainer || !originalSnapshot) return
+    const data = instance.getData()
+    if (!applySnapshotInPlace(data, originalSnapshot)) return
+
+    rerenderLyrics(data)
     rebuildEditorLines(data)
     clearSavedEdits(store.requestedSongId)
-    store.setDirty(false)
-    refreshIndex()
+    forceResync()
   }
 
   function seekToLine(index: number): void {
@@ -262,7 +381,10 @@ export function useLyricEngine({ audioEl, lyricsEl }: LyricEngineOptions) {
   return {
     setLineTime,
     nudgeLine,
-    resetLineTimes,
+    setLineText,
+    addLine,
+    removeLineAt,
+    resetLyrics,
     seekToLine,
   }
 }

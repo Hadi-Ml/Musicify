@@ -7,6 +7,7 @@ import type { ResolvedSong } from '@/types/lyrics'
 import type { EditorLine } from '@/utils/lyricsPatch'
 
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'error'
+export type WaveformStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 export const usePlayerStore = defineStore('player', () => {
   const requestedSongId = ref('')
@@ -25,6 +26,12 @@ export const usePlayerStore = defineStore('player', () => {
   const durationMs = ref(0)
   const isPlaying = ref(false)
   const currentIndex = ref(-1)
+  const volume = ref(1)
+  const muted = ref(false)
+
+  const waveformPeaks = ref<number[]>([])
+  const waveformStatus = ref<WaveformStatus>('idle')
+  const themeEpoch = ref(0)
 
   const editorOpen = ref(false)
   const editorLines = ref<EditorLine[]>([])
@@ -49,6 +56,8 @@ export const usePlayerStore = defineStore('player', () => {
     currentTimeMs.value = 0
     durationMs.value = 0
     isPlaying.value = false
+    waveformPeaks.value = []
+    waveformStatus.value = 'idle'
 
     if (options.force) {
       clearSongLyricsCache(songId)
@@ -85,12 +94,25 @@ export const usePlayerStore = defineStore('player', () => {
     durationMs?: number
     isPlaying?: boolean
     currentIndex?: number
+    volume?: number
+    muted?: boolean
   }): void {
     if (payload.currentTimeMs !== undefined) currentTimeMs.value = payload.currentTimeMs
     if (payload.durationMs !== undefined && payload.durationMs > 0)
       durationMs.value = payload.durationMs
     if (payload.isPlaying !== undefined) isPlaying.value = payload.isPlaying
     if (payload.currentIndex !== undefined) currentIndex.value = payload.currentIndex
+    if (payload.volume !== undefined) volume.value = payload.volume
+    if (payload.muted !== undefined) muted.value = payload.muted
+  }
+
+  function setWaveform(status: WaveformStatus, peaks: number[] = []): void {
+    waveformStatus.value = status
+    waveformPeaks.value = peaks
+  }
+
+  function bumpTheme(): void {
+    themeEpoch.value += 1
   }
 
   function setEditorLines(lines: EditorLine[]): void {
@@ -131,6 +153,11 @@ export const usePlayerStore = defineStore('player', () => {
     durationMs,
     isPlaying,
     currentIndex,
+    volume,
+    muted,
+    waveformPeaks,
+    waveformStatus,
+    themeEpoch,
     editorOpen,
     editorLines,
     originalTimes,
@@ -138,6 +165,8 @@ export const usePlayerStore = defineStore('player', () => {
     load,
     refreshLyrics,
     setPlayback,
+    setWaveform,
+    bumpTheme,
     setEditorLines,
     setOriginalTimes,
     setDirty,

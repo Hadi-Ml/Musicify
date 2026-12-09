@@ -38,6 +38,8 @@ export interface SongDefinition {
   durationSeconds: number
   /** File name relative to the media root (samples/ in Phase 1). */
   audioFile: string
+  /** Optional cover-art path relative to the media root. */
+  posterFile?: string
   lyricsSource: 'lrclib' | 'local-demo'
   /** Metadata used to query lyric providers. */
   lrclib?: LyricsQuery
@@ -45,6 +47,7 @@ export interface SongDefinition {
 
 export interface ResolvedSong extends SongDefinition {
   audioUrl: string
+  posterUrl: string | null
   lyrics: ResolvedLyrics | null
   lyricsError: string | null
 }
