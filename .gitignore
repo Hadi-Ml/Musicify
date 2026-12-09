@@ -4,6 +4,24 @@ dist/
 *.tsbuildinfo
 
 # Local env
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Django
+*.log
+db.sqlite3
+db.sqlite3-journal
+media/
+staticfiles/
+
+# Environment / secrets
 .env
 .env.*
 !.env.example
@@ -18,3 +36,16 @@ Sample/*
 .DS_Store
 .vscode/
 .idea/
+# Node / frontend (Phase 1)
+node_modules/
+dist/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Celery runtime
+celerybeat-schedule*
+celerybeat.pid

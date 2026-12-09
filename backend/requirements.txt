@@ -1,0 +1,25 @@
+# Core framework
+Django==5.2.20
+djangorestframework==3.18.3
+
+# Authentication
+django-allauth[socialaccount]==65.23.1
+dj-rest-auth[with-social]==7.2.0
+djangorestframework-simplejwt==5.5.1
+
+# Async tasks & cache
+celery[redis]==5.7.0
+redis==8.2.0
+django-redis==7.0.0
+
+# Database
+psycopg[binary]==3.3.9
+
+# Utilities
+django-environ==0.14.0
+django-cors-headers==4.9.0
+django-filter==26.2
+mutagen==1.48.1
+
+# Serving (production entrypoint, unused by the dev server)
+gunicorn==27.0.1
