@@ -2,7 +2,7 @@ name: musicify
 
 services:
 # resolved merge conflict (added frontend service here )
-   frontend:
+  frontend:
       build:
         context: ./frontend
         dockerfile: Dockerfile
@@ -18,7 +18,7 @@ services:
       environment:
         # Point this at a streaming endpoint later; keep empty for local /samples.
         VITE_MEDIA_BASE_URL: ""
-  
+
   db:
     image: postgres:16-alpine
     environment:
