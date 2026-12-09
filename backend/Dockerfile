@@ -7,10 +7,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
+RUN sed -i 's|deb.debian.org|mirror.arvancloud.ir|g' /etc/apt/sources.list.d/debian.sources
+# ------------------------------------------------------
+
 # System dependencies: PostgreSQL headers, FFmpeg for Phase 3 audio work,
 # gettext for translations, build tools for source distributions.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends --fix-missing \
         libpq-dev \
         ffmpeg \
         gettext \
@@ -20,6 +23,11 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY requirements.txt requirements-dev.txt ./
+
+ENV PIP_INDEX_URL=https://mirror-pypi.runflare.com/simple \
+    PIP_TRUSTED_HOST=mirror-pypi.runflare.com
+# ---------------------------------------------
+
 RUN pip install -r requirements-dev.txt
 
 COPY . .
