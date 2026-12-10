@@ -5,7 +5,6 @@ from django.core.exceptions import ValidationError
 
 from .models import Account, Admin, RefreshToken, RegisteredUser, VerificationToken
 
-
 class AccountChangeForm(forms.ModelForm):
     password = ReadOnlyPasswordHashField(
         label="Password",

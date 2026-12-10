@@ -38,9 +38,19 @@ REST_FRAMEWORK = {
             "token_refresh",
             "password_reset",
             "dj_rest_auth",
+            "spotify_import",
+            "upload",
+            "lyrics_write",
         )
     },
 }
+
+# Deterministic tests: only LRCLIB, no network retries, imports enabled.
+LYRICS_PROVIDER_ORDER = ["lrclib"]
+LYRICS_HTTP_TIMEOUT = 1
+SPOTIFY_IMPORT_ENABLED = True
+SPOTIFY_IMPORT_REQUIRE_QUOTA = False
+SPOTIFY_IMPORT_DAILY_LIMIT = 1000
 
 # Deterministic Google configuration for tests.
 SOCIALACCOUNT_PROVIDERS = {

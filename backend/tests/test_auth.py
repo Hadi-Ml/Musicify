@@ -5,8 +5,10 @@ import pytest
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount, SocialLogin
 from django.core import mail
+from django.test import override_settings
 from django.utils import timezone
 from dj_rest_auth.registration.serializers import SocialLoginSerializer
+from rest_framework.test import APIClient
 
 from apps.accounts.models import Account, RefreshToken, VerificationToken
 from apps.accounts.services import sha256_hex
@@ -97,6 +99,21 @@ def test_login_returns_jwt_and_mirrors_refresh_token(api_client, user):
     user.refresh_from_db()
     assert user.failed_attempts == 0
     assert user.last_login_at is not None
+
+
+def test_login_ignores_a_leftover_session_cookie(user):
+    """A Django session cookie must not trigger DRF's CSRF check on login."""
+    client = APIClient(enforce_csrf_checks=True)
+    client.force_login(user)
+
+    response = client.post(
+        "/api/auth/login/",
+        {"email": user.email, "password": "Passw0rd!123"},
+        format="json",
+    )
+
+    assert response.status_code == 200, response.data
+    assert response.data["access"]
 
 
 def test_failed_logins_lock_the_account(api_client, user, settings):
@@ -230,3 +247,24 @@ def test_health_endpoint_is_public(api_client):
     response = api_client.get("/api/health/")
     assert response.status_code == 200
     assert response.data["database"] == "ok"
+
+
+@override_settings(ACCOUNT_EMAIL_VERIFICATION="none")
+def test_registration_auto_activates_when_verification_is_disabled(api_client):
+    response = api_client.post(
+        "/api/auth/registration/", REGISTER_PAYLOAD, format="json"
+    )
+
+    assert response.status_code == 201, response.data
+    account = Account.objects.get(email="new@example.com")
+    assert account.status == AccountStatus.ACTIVE
+    assert account.email_verified is True
+    assert response.data.get("access")
+
+    login = api_client.post(
+        "/api/auth/login/",
+        {"email": "new@example.com", "password": "Passw0rd!123"},
+        format="json",
+    )
+    assert login.status_code == 200, login.data
+    assert login.data["access"]

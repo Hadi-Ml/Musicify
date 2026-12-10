@@ -5,15 +5,19 @@ import { RouterLink, useRoute } from 'vue-router'
 
 import MediaPlayer from '@/components/MediaPlayer.vue'
 import PosterArt from '@/components/PosterArt.vue'
+import DownloadMenu from '@/components/DownloadMenu.vue'
+import ShareDialog from '@/components/ShareDialog.vue'
+import SidePanel from '@/components/SidePanel.vue'
 import TimingEditor from '@/components/TimingEditor.vue'
 import { useLyricEngine } from '@/composables/useLyricEngine'
 import { usePosterTheme } from '@/composables/usePosterTheme'
-import { useWaveform } from '@/composables/useWaveform'
-import { SONG_CATALOG } from '@/data/songs'
+import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
+import { formatClock } from '@/utils/time'
 
 const route = useRoute()
 const store = usePlayerStore()
+const library = useLibraryStore()
 const {
   song,
   status,
@@ -28,19 +32,25 @@ const {
   isPlaying,
   volume,
   muted,
-  waveformPeaks,
-  waveformStatus,
-  themeEpoch,
   editorOpen,
   editorLines,
   dirty,
   requestedSongId,
+  saving,
+  saveError,
+  audioElement,
+  queue,
+  queueIndex,
+  shuffle,
+  repeat,
 } = storeToRefs(store)
 
-const audioEl = ref<HTMLAudioElement | null>(null)
 const lyricsEl = ref<HTMLElement | null>(null)
+const lyricFile = ref<HTMLInputElement | null>(null)
+const playlistOpen = ref(false)
+const shareOpen = ref(false)
 
-const engine = useLyricEngine({ audioEl, lyricsEl })
+const engine = useLyricEngine({ audioEl: audioElement, lyricsEl })
 
 const posterUrl = computed(() => song.value?.posterUrl ?? null)
 const themeSeed = computed(() => song.value?.id ?? requestedSongId.value)
@@ -48,8 +58,7 @@ const backdropStyle = computed(() =>
   posterUrl.value ? { backgroundImage: `url(${JSON.stringify(posterUrl.value)})` } : {},
 )
 
-usePosterTheme(posterUrl, themeSeed, () => store.bumpTheme())
-useWaveform()
+usePosterTheme(posterUrl, themeSeed)
 
 const formatLabel = computed(() => {
   switch (lyrics.value?.format) {
@@ -74,54 +83,37 @@ const plainLines = computed(() => {
     .filter(Boolean)
 })
 
+const queueSubtitle = computed(() =>
+  queue.value.length ? `${queue.value.length} tracks in the current queue` : 'No queue loaded yet.',
+)
+
+async function chooseQueue(index: number): Promise<void> {
+  playlistOpen.value = false
+  await store.playFromQueue(index)
+}
+
 async function togglePlay(): Promise<void> {
-  const audio = audioEl.value
-  if (!audio) return
-  if (!audio.paused) {
-    audio.pause()
-    return
-  }
-  try {
-    await audio.play()
-  } catch (cause) {
-    store.setAudioError(cause instanceof Error ? cause.message : String(cause))
-  }
+  await store.togglePlayback()
 }
 
 function stopPlayback(): void {
-  const audio = audioEl.value
-  if (!audio) return
-  audio.pause()
-  audio.currentTime = 0
-  store.setPlayback({ currentTimeMs: 0 })
+  store.stopPlayback()
 }
 
 function seekTo(ms: number): void {
-  const audio = audioEl.value
-  if (!audio) return
-  const max = durationMs.value > 0 ? durationMs.value : ms
-  audio.currentTime = Math.min(Math.max(ms, 0), max) / 1000
+  store.seek(ms)
 }
 
 function setVolume(value: number): void {
-  const audio = audioEl.value
-  if (!audio) return
-  const next = Math.min(1, Math.max(0, value))
-  audio.volume = next
-  audio.muted = next === 0
+  store.setVolume(value)
 }
 
 function toggleMute(): void {
-  const audio = audioEl.value
-  if (!audio) return
-  audio.muted = !audio.muted
-  if (!audio.muted && audio.volume === 0) audio.volume = 0.6
+  store.toggleMute()
 }
 
 function stamp(index: number): void {
-  const audio = audioEl.value
-  if (!audio) return
-  engine.setLineTime(index, audio.currentTime * 1000)
+  engine.setLineTime(index, currentTimeMs.value)
 }
 
 function nudge(index: number, deltaMs: number): void {
@@ -148,25 +140,75 @@ function removeLineAt(index: number): void {
   engine.removeLineAt(index)
 }
 
-function resetLyrics(): void {
-  if (!window.confirm('Discard all lyric text and timing edits for this song?')) return
+function discardEdits(): void {
+  if (!dirty.value) return
+  if (!window.confirm('Discard all unsaved lyric text and timing edits for this song?')) return
   engine.resetLyrics()
 }
 
-async function refreshLyrics(): Promise<void> {
+async function saveLyrics(): Promise<void> {
+  const content = engine.serializeCurrent()
+  if (!content) return
+  try {
+    await store.saveLyrics(content)
+    engine.markSaved()
+  } catch {
+    // store.saveError carries the server message for the inline warning.
+  }
+}
+
+function pickLyricFile(): void {
+  lyricFile.value?.click()
+}
+
+async function onLyricFileChange(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  try {
+    await store.uploadLyricsFile(file)
+  } catch {
+    // Inline saveError reports validation/provider problems.
+  } finally {
+    input.value = ''
+  }
+}
+
+async function restoreCanonical(): Promise<void> {
   if (
-    dirty.value &&
-    !window.confirm('Refreshing lyrics also discards your local text and timing edits. Continue?')
+    !window.confirm(
+      'Remove your saved lyric edits and restore the original catalogue lyrics for this song?',
+    )
   ) {
     return
   }
-  await store.refreshLyrics()
+  try {
+    await store.deleteMyLyrics()
+  } catch {
+    // Inline saveError reports the failure.
+  }
+}
+
+async function reloadTrack(): Promise<void> {
+  if (song.value) await store.load(song.value.id)
+}
+
+async function ensureQueue(songId: string): Promise<void> {
+  if (library.items.length === 0) await library.fetchTracks()
+  if (store.queue.length === 0 || !store.queue.some((entry) => entry.id === songId)) {
+    const source = library.inLibrary.length > 0 ? library.inLibrary : library.items
+    store.setQueue(source, songId)
+  }
 }
 
 void watch(
   () => route.params.songId,
   (songId) => {
-    if (typeof songId === 'string' && songId) void store.load(songId)
+    if (typeof songId === 'string' && songId) {
+      shareOpen.value = false
+      void store.load(songId)
+      void ensureQueue(songId)
+    }
   },
   { immediate: true },
 )
@@ -181,25 +223,12 @@ void watch(
       </div>
     </Transition>
 
-    <nav class="song-nav" aria-label="Demo tracks">
-      <span class="song-nav__label">Samples</span>
-      <RouterLink
-        v-for="entry in SONG_CATALOG"
-        :key="entry.id"
-        :to="`/player/${entry.id}`"
-        class="song-chip"
-      >
-        <span class="song-chip__title">{{ entry.title }}</span>
-        <span class="song-chip__artist">{{ entry.artist }}</span>
-      </RouterLink>
-    </nav>
-
     <div v-if="status === 'missing'" class="state-card">
-      <h1>Song not found</h1>
+      <h1>Track not found</h1>
       <p>
-        <code>{{ requestedSongId }}</code> is not in the Phase 1 mock catalogue.
+        <code>{{ requestedSongId }}</code> is not in your library or the public catalogue.
       </p>
-      <RouterLink class="button" to="/player/wonderland">Open WONDERLAND</RouterLink>
+      <RouterLink class="button" to="/library">Back to the library</RouterLink>
     </div>
 
     <div v-else-if="status === 'error'" class="state-card state-card--error">
@@ -228,7 +257,31 @@ void watch(
 
           <div class="track-header__main">
             <div>
-              <p class="track-header__eyebrow">Now playing</p>
+              <div class="track-header__eyebrow-row">
+                <p class="track-header__eyebrow">Now playing</p>
+                <div class="track-header__tools">
+                  <DownloadMenu :track-id="song.id" />
+                  <button
+                    v-if="song.canShare"
+                    class="icon-button"
+                    type="button"
+                    aria-label="Share this track"
+                    title="Share"
+                    @click="shareOpen = true"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        d="M12 15V4m0 0 3.5 3.5M12 4 8.5 7.5M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              </div>
               <h1 class="track-header__title">{{ song.title }}</h1>
               <p class="track-header__artist">
                 {{ song.artist }}<span v-if="song.album"> · {{ song.album }}</span>
@@ -241,6 +294,10 @@ void watch(
             </div>
 
             <div class="track-header__actions">
+              <button class="button button--ghost" type="button" @click="playlistOpen = true">
+                Playlist
+                <span v-if="queue.length" class="button__count">{{ queue.length }}</span>
+              </button>
               <button
                 class="button button--primary"
                 type="button"
@@ -250,9 +307,33 @@ void watch(
               >
                 {{ editorOpen ? 'Close lyric editor' : 'Edit lyrics & timings' }}
               </button>
-              <button class="button button--ghost" type="button" @click="refreshLyrics">
-                Refresh lyrics
+              <button
+                class="button button--ghost"
+                type="button"
+                :disabled="!dirty || saving"
+                @click="saveLyrics"
+              >
+                {{ saving ? 'Saving…' : 'Save lyrics' }}
               </button>
+              <button class="button button--ghost" type="button" @click="pickLyricFile">
+                Upload .lrc
+              </button>
+              <button
+                v-if="song.lyricsSource === 'user'"
+                class="button button--ghost"
+                type="button"
+                title="Delete your saved lyric edits and load the original catalogue lyrics"
+                @click="restoreCanonical"
+              >
+                Restore original lyrics
+              </button>
+              <input
+                ref="lyricFile"
+                class="visually-hidden"
+                type="file"
+                accept=".lrc,.txt,text/plain"
+                @change="onLyricFileChange"
+              />
             </div>
           </div>
         </header>
@@ -260,18 +341,11 @@ void watch(
         <div v-if="audioError" class="inline-warning" role="alert">
           {{ audioError }}
         </div>
+        <div v-if="saveError" class="inline-warning" role="alert">{{ saveError }}</div>
         <div v-if="error && status === 'ready'" class="inline-warning" role="alert">
           {{ error }}
-          <button class="inline-warning__action" type="button" @click="refreshLyrics">Retry</button>
+          <button class="inline-warning__action" type="button" @click="reloadTrack">Retry</button>
         </div>
-
-        <audio
-          :key="`${song.id}-${lyricsEpoch}`"
-          ref="audioEl"
-          class="audio-element"
-          :src="song.audioUrl"
-          preload="metadata"
-        ></audio>
       </article>
 
       <MediaPlayer
@@ -284,14 +358,19 @@ void watch(
         :is-playing="isPlaying"
         :volume="volume"
         :muted="muted"
-        :peaks="waveformPeaks"
-        :waveform-status="waveformStatus"
-        :theme-key="themeEpoch"
+        :can-previous="queue.length > 0"
+        :can-next="queue.length > 0"
+        :shuffle="shuffle"
+        :repeat="repeat"
         @toggle="togglePlay"
         @stop="stopPlayback"
         @seek="seekTo"
         @volume="setVolume"
         @toggle-mute="toggleMute"
+        @previous="store.previousTrack()"
+        @next="store.nextTrack()"
+        @toggle-shuffle="store.toggleShuffle()"
+        @cycle-repeat="store.cycleRepeat()"
       />
 
       <article v-show="!editorOpen" class="player-card player-card--lyrics">
@@ -315,8 +394,8 @@ void watch(
           <div v-else class="lyrics-stage lyrics-stage--empty">
             <p>Synced lyrics are not available for this track.</p>
             <p class="muted">The audio still plays, and the editor stays disabled.</p>
-            <button class="button button--ghost" type="button" @click="refreshLyrics">
-              Try again
+            <button class="button button--ghost" type="button" @click="pickLyricFile">
+              Upload .lrc
             </button>
           </div>
         </div>
@@ -326,13 +405,55 @@ void watch(
             Word-level timings are active. The demo track exercises this path on every word.
           </span>
           <span v-else class="footer-note">
-            Click any lyric line to seek. Use the timeline to scrub the poster-tinted waveform.
+            Click any lyric line to seek. Drag the progress bar to scrub the track.
           </span>
           <span v-if="dirty" class="footer-note footer-note--dirty"
-            >Local lyric &amp; timing edits applied</span
+            >Unsaved lyric &amp; timing edits</span
           >
         </footer>
       </article>
+
+      <SidePanel
+        :open="playlistOpen"
+        title="Up next"
+        :subtitle="queueSubtitle"
+        @close="playlistOpen = false"
+      >
+        <p v-if="queue.length === 0" class="muted">
+          Play a track from the library to build a queue.
+        </p>
+        <ol v-else class="queue-list">
+          <li v-for="(entry, index) in queue" :key="entry.id">
+            <button
+              class="queue-row"
+              :class="{ 'queue-row--active': index === queueIndex }"
+              type="button"
+              @click="chooseQueue(index)"
+            >
+              <span class="queue-row__index">{{ index + 1 }}</span>
+              <PosterArt
+                class="queue-row__poster"
+                :url="entry.posterUrl"
+                :title="entry.title"
+                :artist="entry.artist"
+                size="sm"
+                :show-caption="false"
+              />
+              <span class="queue-row__meta">
+                <span class="queue-row__title">{{ entry.title }}</span>
+                <span class="queue-row__artist">{{ entry.artist }}</span>
+              </span>
+              <span class="queue-row__state">
+                {{
+                  index === queueIndex && isPlaying
+                    ? 'Playing'
+                    : formatClock(entry.durationSeconds * 1000)
+                }}
+              </span>
+            </button>
+          </li>
+        </ol>
+      </SidePanel>
 
       <TimingEditor
         v-if="editorOpen"
@@ -343,7 +464,10 @@ void watch(
         :current-time-ms="currentTimeMs"
         :dirty="dirty"
         :format-label="formatLabel"
+        :can-restore-original="song.lyricsSource === 'user'"
         @close="store.toggleEditor()"
+        @discard="discardEdits"
+        @restore-original="restoreCanonical"
         @stamp="stamp"
         @nudge="nudge"
         @seek="seekLine"
@@ -351,8 +475,9 @@ void watch(
         @update-text="updateText"
         @add-line="addLine"
         @remove-line="removeLineAt"
-        @reset="resetLyrics"
       />
+
+      <ShareDialog :open="shareOpen" :track="song" @close="shareOpen = false" />
     </template>
   </section>
 </template>

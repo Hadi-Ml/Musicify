@@ -60,9 +60,16 @@ class RegisterSerializer(BaseRegisterSerializer):
         }
 
     def custom_signup(self, request, user):
+        from allauth.account import app_settings
+
         user.role = AccountRole.REGISTERED_USER
-        user.status = AccountStatus.PENDING_VERIFICATION
-        user.email_verified = False
+        if app_settings.EMAIL_VERIFICATION == app_settings.EmailVerificationMethod.NONE:
+            # Local/dev mode: no mail catcher, so registration activates at once.
+            user.status = AccountStatus.ACTIVE
+            user.email_verified = True
+        else:
+            user.status = AccountStatus.PENDING_VERIFICATION
+            user.email_verified = False
         user.save(update_fields=["role", "status", "email_verified"])
 
 

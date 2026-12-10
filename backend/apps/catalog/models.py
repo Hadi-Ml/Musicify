@@ -9,17 +9,43 @@ def generate_share_token() -> str:
     return secrets.token_urlsafe(32)
 
 
-class SongQuerySet(models.QuerySet):
+class TrackQuerySet(models.QuerySet):
     def with_view_count(self):
         """Annotate the derived view count (no denormalised column exists)."""
         return self.annotate(views_count=models.Count("view_events"))
 
+    def public(self):
+        return self.filter(visibility=Track.Visibility.PUBLIC)
 
-class Song(models.Model):
-    """An uploaded track or a Spotify-linked track."""
+
+class Artwork(models.Model):
+    """Content-addressed cover art, shared by every track using it."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    sha256 = models.CharField(max_length=64, unique=True, db_index=True)
+    storage_path = models.CharField(max_length=1024)
+    mime = models.CharField(max_length=80, default="image/jpeg")
+    size_bytes = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"artwork {self.sha256[:12]}"
+
+
+class Track(models.Model):
+    """A canonical, shared recording.
+
+    The old ``Song`` table becomes the public catalogue. A user's library is
+    expressed with :class:`UserSong` memberships so two people can reference
+    the same recording, audio blob and canonical lyrics without duplication.
+    """
 
     class SourceType(models.TextChoices):
         SPOTIFY_LINK = "spotify_link", "Spotify link"
+        SPOTIFY_DOWNLOAD = "spotify_download", "Spotify download"
         UPLOADED_FILE = "uploaded_file", "Uploaded file"
 
     class ModerationStatus(models.TextChoices):
@@ -27,13 +53,29 @@ class Song(models.Model):
         UNDER_REVIEW = "under_review", "Under review"
         REMOVED = "removed", "Removed"
 
+    class Visibility(models.TextChoices):
+        PUBLIC = "public", "Public"
+        UNLISTED = "unlisted", "Unlisted"
+        PRIVATE = "private", "Private"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    owner = models.ForeignKey(
-        "accounts.Account", on_delete=models.PROTECT, related_name="songs"
+    created_by = models.ForeignKey(
+        "accounts.Account",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_tracks",
     )
     title = models.CharField(max_length=255)
     album = models.CharField(max_length=255, blank=True, default="")
     duration_sec = models.PositiveIntegerField(default=0)
+    artwork = models.ForeignKey(
+        Artwork,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="tracks",
+    )
     artwork_url = models.URLField(max_length=500, blank=True, default="")
     source_type = models.CharField(
         max_length=20,
@@ -41,9 +83,22 @@ class Song(models.Model):
         default=SourceType.UPLOADED_FILE,
         db_index=True,
     )
+    visibility = models.CharField(
+        max_length=16,
+        choices=Visibility.choices,
+        default=Visibility.UNLISTED,
+        db_index=True,
+    )
     spotify_track_url = models.URLField(
         max_length=500, unique=True, null=True, blank=True
     )
+    isrc = models.CharField(max_length=32, blank=True, default="", db_index=True)
+    #: Stable canonical fingerprint used for shared lyric lookups.
+    track_key = models.CharField(
+        max_length=160, unique=True, null=True, blank=True, db_index=True
+    )
+    #: Human-readable permalink and migration aid for Phase 1 slug URLs.
+    slug = models.SlugField(max_length=180, unique=True, null=True, blank=True)
     moderation_status = models.CharField(
         max_length=20,
         choices=ModerationStatus.choices,
@@ -53,15 +108,20 @@ class Song(models.Model):
     report_count = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
-    objects = SongQuerySet.as_manager()
+    objects = TrackQuerySet.as_manager()
 
     class Meta:
         ordering = ["-created_at"]
         indexes = [
-            models.Index(fields=["owner", "created_at"], name="song_owner_created_idx"),
+            models.Index(
+                fields=["created_by", "created_at"], name="song_owner_created_idx"
+            ),
             models.Index(
                 fields=["moderation_status", "created_at"],
                 name="song_mod_created_idx",
+            ),
+            models.Index(
+                fields=["visibility", "created_at"], name="track_vis_created_idx"
             ),
         ]
         constraints = [
@@ -69,6 +129,10 @@ class Song(models.Model):
                 condition=(
                     models.Q(
                         source_type="spotify_link", spotify_track_url__isnull=False
+                    )
+                    | models.Q(
+                        source_type="spotify_download",
+                        spotify_track_url__isnull=False,
                     )
                     | models.Q(
                         source_type="uploaded_file", spotify_track_url__isnull=True
@@ -89,6 +153,43 @@ class Song(models.Model):
         return self.view_events.count()
 
 
+class UserSong(models.Model):
+    """A user's library membership for a canonical track."""
+
+    class Source(models.TextChoices):
+        UPLOAD = "upload", "Upload"
+        IMPORT = "import", "Import"
+        SAVED = "saved", "Saved"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(
+        "accounts.Account", on_delete=models.CASCADE, related_name="library_songs"
+    )
+    track = models.ForeignKey(
+        Track, on_delete=models.CASCADE, related_name="user_songs"
+    )
+    source = models.CharField(
+        max_length=16, choices=Source.choices, default=Source.SAVED
+    )
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-added_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "track"], name="unique_track_per_library"
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["account", "added_at"], name="usersong_acct_added_idx"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.account_id} -> {self.track_id}"
+
+
 class Artist(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255, db_index=True)
@@ -104,68 +205,107 @@ class Artist(models.Model):
         return self.name
 
 
-class SongArtist(models.Model):
+class TrackArtist(models.Model):
     class Role(models.TextChoices):
         PRIMARY = "primary", "Primary"
         FEATURED = "featured", "Featured"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    song = models.ForeignKey(
-        Song, on_delete=models.CASCADE, related_name="song_artists"
+    track = models.ForeignKey(
+        Track, on_delete=models.CASCADE, related_name="track_artists"
     )
     artist = models.ForeignKey(
-        Artist, on_delete=models.PROTECT, related_name="song_artists"
+        Artist, on_delete=models.PROTECT, related_name="track_artists"
     )
     role = models.CharField(max_length=16, choices=Role.choices, default=Role.PRIMARY)
 
     class Meta:
-        ordering = ["song", "role"]
+        ordering = ["track", "role"]
         constraints = [
             models.UniqueConstraint(
-                fields=["song", "artist"], name="unique_artist_per_song"
+                fields=["track", "artist"], name="unique_artist_per_song"
             ),
         ]
 
     def __str__(self) -> str:
-        return f"{self.artist} ({self.role}) on {self.song}"
+        return f"{self.artist} ({self.role}) on {self.track}"
 
 
-class AudioFile(models.Model):
-    """1 : 0..1 with Song; Spotify-link songs have no audio file."""
+class AudioBlob(models.Model):
+    """Immutable, content-addressed audio payload.
+
+    The hash covers the MP3 frame payload rather than ID3 tags, so the same
+    recording stored with different metadata still deduplicates.
+    """
 
     class Format(models.TextChoices):
         MP3 = "mp3", "MP3"
         WAV = "wav", "WAV"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    song = models.OneToOneField(
-        Song,
+    sha256 = models.CharField(max_length=64, unique=True, db_index=True)
+    storage_path = models.CharField(max_length=1024)
+    format = models.CharField(max_length=8, choices=Format.choices)
+    size_bytes = models.PositiveBigIntegerField()
+    duration_ms = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.format} blob {self.sha256[:12]}"
+
+
+class AudioFile(models.Model):
+    """Link between a canonical track and its immutable audio blob."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    track = models.OneToOneField(
+        Track,
         on_delete=models.CASCADE,
         related_name="audio_file",
         null=True,
         blank=True,
     )
-    format = models.CharField(max_length=8, choices=Format.choices)
-    size_bytes = models.PositiveBigIntegerField()
-    storage_path = models.CharField(max_length=1024)
-    checksum_sha256 = models.CharField(max_length=64, db_index=True)
+    blob = models.ForeignKey(
+        AudioBlob, on_delete=models.PROTECT, related_name="audio_files"
+    )
     uploaded_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-uploaded_at"]
 
     def __str__(self) -> str:
-        return f"{self.format} file for {self.song_id}"
+        return f"{self.blob.format} file for {self.track_id}"
 
     def clean(self):
         super().clean()
+        # Only a *linked* Spotify song is guaranteed to have no local audio.
         if (
-            self.song_id
-            and self.song.source_type == Song.SourceType.SPOTIFY_LINK
+            self.track_id
+            and self.track.source_type == Track.SourceType.SPOTIFY_LINK
         ):
             raise ValidationError(
-                {"song": "A Spotify-link song cannot have an audio file."}
+                {"track": "A Spotify-link track cannot have an audio file."}
             )
+
+    # Convenience passthroughs; callers should still prefer ``audio.blob``.
+    @property
+    def format(self) -> str:
+        return self.blob.format
+
+    @property
+    def size_bytes(self) -> int:
+        return self.blob.size_bytes
+
+    @property
+    def storage_path(self) -> str:
+        return self.blob.storage_path
+
+    @property
+    def checksum_sha256(self) -> str:
+        return self.blob.sha256
 
 
 class FileScanResult(models.Model):
@@ -192,8 +332,8 @@ class FileScanResult(models.Model):
 
 class ShareLink(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    song = models.ForeignKey(
-        Song, on_delete=models.CASCADE, related_name="share_links"
+    track = models.ForeignKey(
+        Track, on_delete=models.CASCADE, related_name="share_links"
     )
     created_by = models.ForeignKey(
         "accounts.Account", on_delete=models.PROTECT, related_name="share_links"
@@ -209,11 +349,11 @@ class ShareLink(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [
-            models.Index(fields=["song", "revoked"], name="sharelink_song_revoked_idx"),
+            models.Index(fields=["track", "revoked"], name="sharelink_song_revoked_idx"),
         ]
 
     def __str__(self) -> str:
-        return f"share link for {self.song_id}"
+        return f"share link for {self.track_id}"
 
     @property
     def is_valid(self) -> bool:

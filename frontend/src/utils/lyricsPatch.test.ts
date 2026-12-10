@@ -9,6 +9,7 @@ import {
   insertLine,
   patchLineStart,
   removeLine,
+  serializeLrc,
   splitIntoWordSlots,
   updateLineText,
   validateSnapshot,
@@ -142,6 +143,18 @@ describe('insertLine / removeLine', () => {
     const data = lineData([1_000])
     expect(removeLine(data, 0)).toBe(false)
     expect(data.lines).toHaveLength(1)
+  })
+})
+
+describe('serializeLrc', () => {
+  it('writes line-level timestamps and text', () => {
+    expect(serializeLrc(lineData([1_000, 5_000]))).toBe('[00:01.00]line 0\n[00:05.00]line 1')
+  })
+
+  it('restores enhanced word timestamps', () => {
+    expect(serializeLrc(wordData())).toBe(
+      '[00:01.00]<00:01.00>Hello <00:02.50>world \n[00:05.00]<00:05.00>Second <00:06.00>line',
+    )
   })
 })
 

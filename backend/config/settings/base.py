@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "apps.lyrics",
     "apps.moderation",
     "apps.analytics",
+    "apps.ingest",
 ]
 
 MIDDLEWARE = [
@@ -139,10 +140,10 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Django REST Framework
 # ---------------------------------------------------------------------------
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": (
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
-        "rest_framework.authentication.SessionAuthentication",
-    ),
+    # The SPA authenticates exclusively with JWTs. SessionAuthentication would
+    # make any leftover Django session cookie trigger DRF's CSRF check on API
+    # POSTs (including login), producing "CSRF token missing" failures.
+    "DEFAULT_AUTHENTICATION_CLASSES": ("apps.accounts.authentication.MediaJWTAuthentication",),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     "DEFAULT_FILTER_BACKENDS": (
         "django_filters.rest_framework.DjangoFilterBackend",
@@ -161,6 +162,9 @@ REST_FRAMEWORK = {
         "token_refresh": env("THROTTLE_TOKEN_REFRESH", default="30/min"),
         "password_reset": env("THROTTLE_PASSWORD_RESET", default="5/hour"),
         "dj_rest_auth": env("THROTTLE_DJ_REST_AUTH", default="60/min"),
+        "spotify_import": env("THROTTLE_SPOTIFY_IMPORT", default="10/hour"),
+        "upload": env("THROTTLE_UPLOAD", default="30/hour"),
+        "lyrics_write": env("THROTTLE_LYRICS_WRITE", default="120/hour"),
     },
 }
 
@@ -293,6 +297,55 @@ CELERY_TASK_TRACK_STARTED = True
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 # Phase 4 will register the recommendation batch here.
 CELERY_BEAT_SCHEDULE: dict[str, dict] = {}
+
+# ---------------------------------------------------------------------------
+# Lyrics collection & audio embedding
+# ---------------------------------------------------------------------------
+# Ordered provider chain. ``lrclib`` is primary; ``kugou`` adds word-level KRC
+# when LRCLIB has no match. ``lyricsplus``/``betterlyrics`` are documented
+# stubs: one has a dead endpoint, the other sits behind a captcha.
+LYRICS_PROVIDER_ORDER = env.list(
+    "LYRICS_PROVIDER_ORDER", default=["lrclib", "kugou"]
+)
+LYRICS_HTTP_TIMEOUT = env.int("LYRICS_HTTP_TIMEOUT", default=6)
+# 7 days for hits, 1 hour for "no lyrics" answers.
+LYRICS_CACHE_TTL = env.int("LYRICS_CACHE_TTL", default=604800)
+LYRICS_NEGATIVE_TTL = env.int("LYRICS_NEGATIVE_TTL", default=3600)
+LYRICS_USER_AGENT = env(
+    "LYRICS_USER_AGENT", default="Musicify/0.2 (+https://musicify.local)"
+)
+KUGOU_ENABLED = env.bool("KUGOU_ENABLED", default=True)
+# Persistent cross-user cache freshness; stale entries are still served.
+LYRICS_DB_CACHE_TTL_DAYS = env.int("LYRICS_DB_CACHE_TTL_DAYS", default=30)
+LYRICS_CACHE_VERSION = env("LYRICS_CACHE_VERSION", default="v1")
+# Upload limits (content-length and quota are enforced separately).
+MAX_UPLOAD_MB = env.int("MAX_UPLOAD_MB", default=100)
+# Uploaded tracks are unlisted by default; Spotify imports are public.
+DEFAULT_UPLOAD_VISIBILITY = env("DEFAULT_UPLOAD_VISIBILITY", default="unlisted")
+# Read-only share links expire after this many days (0 = never).
+SHARE_LINK_TTL_DAYS = env.int("SHARE_LINK_TTL_DAYS", default=30)
+
+# ---------------------------------------------------------------------------
+# Spotify import (Sunnify CLI)
+# ---------------------------------------------------------------------------
+# Off by default. Enabling this makes the API download Spotify audio on behalf
+# of users, which carries copyright exposure for the operator. Read the
+# disclaimer in docs/phase-2-report.md before turning it on.
+SPOTIFY_IMPORT_ENABLED = env.bool("SPOTIFY_IMPORT_ENABLED", default=False)
+# When false, imports do not debit Account.upload_quota_mb.
+SPOTIFY_IMPORT_REQUIRE_QUOTA = env.bool(
+    "SPOTIFY_IMPORT_REQUIRE_QUOTA", default=True
+)
+SPOTIFY_IMPORT_DAILY_LIMIT = env.int("SPOTIFY_IMPORT_DAILY_LIMIT", default=3)
+# ``sunnify`` must be on PATH, or point this at the binary directly.
+SUNNIFY_BIN = env("SUNNIFY_BIN", default="sunnify")
+SUNNIFY_COOKIES_FILE = env("SUNNIFY_COOKIES_FILE", default="")
+# Destination root for imported audio. Defaults to MEDIA_ROOT/imports.
+SUNNIFY_OUTPUT_ROOT = env("SUNNIFY_OUTPUT_ROOT", default="")
+# Owner attributed to imported songs (created on demand).
+SPOTIFY_IMPORT_OWNER_EMAIL = env(
+    "SPOTIFY_IMPORT_OWNER_EMAIL", default="system@musicify.local"
+)
 
 # ---------------------------------------------------------------------------
 # Logging

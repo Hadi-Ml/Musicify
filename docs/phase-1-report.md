@@ -649,8 +649,9 @@ Safari was not tested and no compatibility claim is made.
    does not depend on the public service's rate limits or availability.
 2. **No TTML provider yet.** Word-level playback is demonstrated by the bundled
    enhanced LRC; the three reference tracks are line-level.
-3. **Edits are local-only.** The UI has no export or upload. Phase 2 needs an
-   API and conflict policy.
+3. **Phase 1 edits were local-only.** Phase 2.5 now stores edits server-side as a
+   per-user overlay with ETag conflict handling, and supports `.lrc` upload and
+   download with embedded lyrics; see `docs/phase-2-report.md` §10.
 4. **Word blocks move rigidly.** Per-word editing is out of scope.
 5. **Lyrica is unmaintained and untyped.** Local typings and two documented
    workarounds isolate the risk. A future upgrade should re-run the browser

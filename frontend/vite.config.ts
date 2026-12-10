@@ -1,34 +1,44 @@
 import { fileURLToPath, URL } from 'node:url'
 
 import vue from '@vitejs/plugin-vue'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 
-const repoRoot = fileURLToPath(new URL('..', import.meta.url))
-const samplesDir = fileURLToPath(new URL('../samples', import.meta.url))
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '')
+  const proxyTarget =
+    env.VITE_PROXY_TARGET || process.env.VITE_PROXY_TARGET || 'http://localhost:8000'
 
-export default defineConfig(({ command }) => ({
-  plugins: [vue()],
+  return {
+    plugins: [vue()],
 
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    resolve: {
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
+      },
     },
-  },
 
-  // Serve the local sample library in dev only. In a production build the
-  // copyrighted samples must never be copied into dist/.
-  publicDir: command === 'serve' ? samplesDir : false,
+    // Audio and artwork now stream from Django. No sample directory is served.
+    publicDir: false,
 
-  server: {
-    host: '0.0.0.0',
-    port: 5173,
-    fs: {
-      // `?raw` imports and the dev publicDir live one level above the app.
-      allow: [repoRoot],
+    server: {
+      host: '0.0.0.0',
+      port: 5173,
+      proxy: {
+        '/api': {
+          target: proxyTarget,
+          changeOrigin: false,
+        },
+        // /share/<token> is the server-rendered link-preview shell; it redirects
+        // humans to the Vue player at /listen/<token>.
+        '/share': {
+          target: proxyTarget,
+          changeOrigin: false,
+        },
+      },
     },
-  },
 
-  build: {
-    target: 'es2022',
-  },
-}))
+    build: {
+      target: 'es2022',
+    },
+  }
+})

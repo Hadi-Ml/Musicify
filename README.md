@@ -1,102 +1,169 @@
-# Musicify — Phase 1 lyric player
+# Musicify — shared catalogue lyric player
 
-Front-end prototype for the Musicify lyric platform. It plays a track with
-synchronised lyrics, highlights word-level timings when the source provides
-them, lets you edit lyric text and re-time every line locally, and tints the
-whole page from the track's poster artwork.
+Musicify plays a track with synchronised lyrics, highlights word-level timings
+when the source provides them, and lets you upload audio, import a Spotify
+track, and personalise lyrics for your account. The public catalogue is shared:
+the same recording, audio bytes and canonical lyrics are reused across users.
 
 - Vue 3 (Composition API) + TypeScript + Vite
-- Pinia for player state, Vue Router for `/player/:songId`
+- Pinia stores for auth, library and player state; Vue Router for
+  `/login`, `/register`, `/library` and `/player/:songId`
 - [Lyrica](https://www.npmjs.com/package/lyrica) for LRC parsing, 10 ms sync,
   auto-scroll and click-to-seek
-- LRCLIB for line-synced lyrics, plus a bundled word-synced demo
-- Poster-driven palette, blurred artwork backdrop, canvas waveform timeline and
-  a pinned media player while editing
-- Lyric text, line insertion and line deletion persisted alongside timings
+- Django REST API with JWT auth, PostgreSQL, Redis/Celery and LRCLIB/Kugou lyric
+  providers
+- Poster-driven palette, blurred artwork backdrop, a Spotify-style progress bar
+  and a pinned media player while editing
+- Debounced live search over the catalogue, and OS media controls/metadata via
+  the browser Media Session API
+- One download menu for the lyric-embedded MP3, the matching `.lrc`, or both;
+  share links open in a centred dialog with a copy button and a generated
+  Musicify poster
 
-No Django, authentication, uploads, Spotify or Whisper in this phase. The mock
-API is shaped like the future backend so the UI can stay unchanged.
+## How the data model is split
+
+| Model | Meaning |
+| --- | --- |
+| `catalog.Track` | canonical public recording (title, artists, album, artwork, `track_key`) |
+| `catalog.UserSong` | this account's library membership for a track |
+| `catalog.AudioBlob` | content-addressed, immutable audio bytes shared by every caller |
+| `lyrics.Lyrics` | append-only canonical lyric versions collected from providers |
+| `lyrics.UserLyrics` | one private overlay per `(account, track)` |
+| `lyrics.LyricsCacheEntry` | persistent cross-user provider cache keyed by `track_key` |
+
+A user editing lyrics never rewrites `Lyrics` or the stored audio. Their edit
+is an overlay. A download with embedded lyrics is generated on demand and cached
+by the hash of `(audio, lyrics, artwork, embedder version)`; the source blob is
+never mutated.
 
 ## Quick start
 
 ### Docker Compose (recommended)
 
 ```bash
+cp .env.example .env
 docker compose up --build
+docker compose exec web python manage.py migrate
+docker compose exec web python manage.py seed_samples --with-lyrics
 ```
 
-Open <http://localhost:5173/player/wonderland>. The service is dev-only.
+Open <http://localhost:5173/> and create an account. The dev server proxies
+`/api` to Django, and Django streams audio/artwork from the backend.
 
-### Local Node
+### Local processes
 
 ```bash
+# Terminal 1 — backend
+cd backend
+python manage.py migrate
+python manage.py seed_samples --with-lyrics   # imports locally available samples
+python manage.py runserver
+
+# Terminal 2 — frontend
 cd frontend
 npm ci
 npm run dev
 ```
 
-Requires Node 22+. The dev server serves the repository's `samples/` folder as
-its public directory, so the audio files can stay outside `frontend/`.
+Requires Node 22+ and a reachable PostgreSQL/Redis (or override
+`DATABASE_URL`/`CACHE_URL` in `.env`). Vite serves no sample directory any more;
+audio comes from `/api/audio/<sha256>/`.
+
+## Configuration
+
+Copy `.env.example` to `.env`. The frontend reads `VITE_API_BASE_URL` (default
+`/api`) and `VITE_PROXY_TARGET` (default `http://localhost:8000`) from
+`frontend/.env`.
+
+Notable backend flags:
+
+- `ACCOUNT_EMAIL_VERIFICATION=none` in `config/settings/dev.py`, so local
+  registration signs in immediately. Production keeps the mandatory flow.
+- `SPOTIFY_IMPORT_ENABLED` is on in dev and off in the shipped defaults.
+- `SUNNIFY_BIN` points at the Sunnify CLI used by the importer.
+
+Downloading Spotify audio is copyright exposure for whoever operates the
+instance and Sunnify itself is educational-only. Enabling imports is an explicit
+operator decision; see [`docs/phase-2-report.md`](docs/phase-2-report.md).
+
+## API at a glance
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/auth/login/`, `POST /api/auth/registration/` | JWT login/register |
+| `GET /api/auth/user/` | current account |
+| `GET /api/songs/?scope=all\|library\|catalogue&q=` | catalogue + library |
+| `POST /api/songs/` | upload MP3/WAV |
+| `POST /api/songs/{id}/` | add a public track to your library |
+| `DELETE /api/songs/{id}/` | remove it from **your** library (the shared track stays) |
+| `PATCH /api/songs/{id}/` | change visibility (creator or admin only) |
+| `GET /api/songs/{id}/` | detail, lyrics, media URLs, ETag, `canShare`/`canEditVisibility` |
+| `GET/PUT/DELETE /api/songs/{id}/lyrics/` | read/save/remove your overlay |
+| `POST /api/songs/{id}/lyrics/upload/` | upload a `.lrc` file |
+| `POST /api/songs/{id}/lyrics/refresh/` | re-run the provider chain |
+| `GET/POST/DELETE /api/songs/{id}/share/` | reuse/create/revoke a read-only share link |
+| `GET /api/share/{token}/` | public track payload for a share link (no auth) |
+| `GET/POST /api/share/{token}/poster.png` | serve/upload the generated link-preview poster |
+| `GET /api/audio/<sha256>/` | byte-range audio stream (`?token=` or `?share=`) |
+| `GET /api/artwork/<sha256>/` | artwork stream (`?token=` or `?share=`) |
+| `GET /api/songs/{id}/download/?kind=mp3\|lrc&lyrics=mine\|canonical` | lyric-embedded MP3 or matching `.lrc` (`?share=` allowed) |
+| `GET/POST /api/imports/` | list/queue Spotify import jobs |
+| `GET /api/imports/{id}/` | job detail with `processed` and `progress` |
+| `DELETE /api/imports/` | clear the caller's finished/failed imports |
+
+Media URLs are content-addressed and immutable, so the browser can cache them
+for a year. `<audio>` and `<img>` cannot send an `Authorization` header, so the
+frontend appends `?token=<access>` to media URLs. A share link instead appends
+`?share=<token>` and works without a session; the server only allows the exact
+blob attached to the shared track. The public `/share/<token>` URL is a small
+server-rendered page carrying Open Graph tags for phone link previews (including
+the uploaded lyric poster); it redirects humans to the `/listen/<token>` Vue
+page, which streams the track with synced lyrics and still offers the MP3/LRC
+downloads. Public tracks may be shared by any signed-in listener; private and
+unlisted tracks only by their creator or an admin. Lyric writes use `If-Match`
+with the ETag from the last read; a stale write returns `409 lyrics_conflict`.
+Removing a track from a library deletes only the caller's `UserSong`; the
+canonical track, audio blob and any other users' memberships are never touched.
+
+### Web app routes
+
+| Route | View | Purpose |
+| --- | --- | --- |
+| `/login`, `/register` | `LoginView`, `RegisterView` | JWT session |
+| `/library` | `LibraryView` | catalogue/library list; upload, Spotify import, visibility/removal/share live in slide-over panels |
+| `/player/:songId` | `PlayerView` | full player, playlist drawer, lyric editor and settings |
+| `/share/:token` | `SharedView` | read-only public playback of a shared track |
+
+The frontend is a Vue SPA served separately from Django, which is a pure JSON and
+media API. Django templates are deliberately not used for app pages: the audio
+element must survive route changes, and auth state, navigation, panels and the
+persistent player all live in one Vue tree. `App.vue` mounts `GlobalPlayer.vue`,
+which owns the single `<audio>` element and stays mounted for the whole session.
+The typed client lives in `frontend/src/api/client.ts`; Pinia stores are
+`stores/auth.ts`, `stores/library.ts` and `stores/player.ts`.
 
 ## Scripts
 
 Run these inside `frontend/`:
 
-| Command                | Purpose                                                     |
-| ---------------------- | ----------------------------------------------------------- |
-| `npm run dev`          | Vite dev server on port 5173                                |
-| `npm run build`        | Type-check, then production build                           |
-| `npm run preview`      | Preview the production build                                |
-| `npm run typecheck`    | `vue-tsc --noEmit`                                          |
-| `npm test`             | Vitest unit tests (single run)                              |
-| `npm run lint`         | ESLint                                                      |
-| `npm run format`       | Prettier write                                              |
-| `npm run format:check` | Prettier check                                              |
-| `npm run covers`       | Extract embedded art from local MP3s into `samples/covers/` |
-
-## Routes
-
-| URL               | Behaviour                         |
-| ----------------- | --------------------------------- |
-| `/`               | Redirects to `/player/wonderland` |
-| `/player/:songId` | Player for a catalogue entry      |
-| any unknown path  | Redirects to the default song     |
-| unknown `:songId` | “Song not found” state            |
-
-Catalogue: `wonderland`, `kingdom-of-cards`, `said-done`, and `demo-word-sync`
-(the licence-clean generated track).
-
-## Media and samples
-
-`samples/*.mp3` contains local, copyrighted reference tracks and is ignored by
-git; only the generated `samples/demo/` assets are committed. In development
-Vite serves that directory at `/`. For a future backend, set
-`VITE_MEDIA_BASE_URL` (see `frontend/.env.example`) to the media origin; the
-mock API joins it with the song's `audioFile`.
-
-Poster art follows the same rule. The demo ships a committed, original SVG at
-`samples/demo/cover.svg`; `npm run covers` extracts the embedded 1200×1200 ID3
-artwork from the reference MP3s into the git-ignored `samples/covers/`. A track
-without artwork falls back to a deterministic palette derived from its id. The
-page samples the current poster on a small canvas and publishes a
-contrast-normalised palette as CSS variables; the waveform and media player use
-the same variables.
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Vite dev server on port 5173 |
+| `npm run build` | Type-check, then production build |
+| `npm run preview` | Preview the production build |
+| `npm run typecheck` | `vue-tsc --noEmit` |
+| `npm test` | Vitest unit tests (single run) |
+| `npm run lint` | ESLint |
+| `npm run format` | Prettier write |
+| `npm run format:check` | Prettier check |
 
 ## Verification
 
-The authoritative checks are manual in Chromium and Firefox:
+```bash
+cd backend && python -m pytest
+cd frontend && npm run typecheck && npm test && npm run lint && npm run build
+```
 
-1. `demo-word-sync`: 4 lines / 29 words, word highlight follows playback, seeks
-   re-sync, editor shows 4 rows.
-2. `wonderland`: line-synced LRCLIB lyrics (69 lines), seeking to 2:00 lands on
-   the matching line, editor shows 69 rows.
-3. The page background, poster glow, media player, waveform and lyric accents
-   all follow the current poster; switching tracks changes the palette.
-4. The media player shows the same poster, plays/pauses/stops, seeks on the
-   waveform, and stays pinned at the top of the viewport while the editor is
-   open.
-5. Stamp, nudge, numeric entry, lyric-text editing, insert/delete line and reset
-   all update the player live; reloading keeps the edit; reset clears it.
-
-See [`docs/phase-1-report.md`](docs/phase-1-report.md) for the full design
-notes, library comparison, CBR analysis, bundle sizes and known limitations.
+See [`docs/phase-1-report.md`](docs/phase-1-report.md) for the player/editor
+design and [`docs/phase-2-report.md`](docs/phase-2-report.md) for the backend,
+provider chain, import pipeline and the Phase 2.5 catalogue/overlay update.

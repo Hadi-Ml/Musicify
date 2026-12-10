@@ -11,6 +11,7 @@ from apps.accounts.views import (
     TokenRefreshView,
 )
 from apps.core.views import health
+from apps.catalog.views import ShareCardView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -18,6 +19,13 @@ urlpatterns = [
     # email-confirmation links reverse correctly.
     path("accounts/", include("allauth.urls")),
     path("api/health/", health, name="health"),
+    # Public share links: the first response carries Open Graph tags for phone
+    # link previews, then redirects to the Vue player at /listen/<token>.
+    path("share/<str:token>", ShareCardView.as_view(), name="share-card"),
+    path("share/<str:token>/", ShareCardView.as_view()),
+    path("api/", include("apps.catalog.urls")),
+    path("api/", include("apps.lyrics.urls")),
+    path("api/", include("apps.ingest.urls")),
     # Registration: our view replaces the library's default (adds display_name
     # and a dedicated throttle), then the library's verify/resend routes follow.
     path(
