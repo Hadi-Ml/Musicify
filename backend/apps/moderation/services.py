@@ -3,22 +3,22 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
-from apps.catalog.models import Song
+from apps.catalog.models import Track
 from apps.core.models import AuditLog, Notification
 
 from .models import ModerationAction, Report
 
 
 @transaction.atomic
-def create_report(*, reporter, song, reason, comment="") -> Report:
-    """Create a report; a user may not report their own song (constraint #4)."""
-    if song.owner_id == reporter.pk:
-        raise ValidationError("You cannot report your own song.")
+def create_report(*, reporter, track, reason, comment="") -> Report:
+    """Create a report; a user may not report their own track (constraint #4)."""
+    if track.created_by_id == reporter.pk:
+        raise ValidationError("You cannot report your own track.")
 
     report = Report.objects.create(
-        reporter=reporter, song=song, reason=reason, comment=comment
+        reporter=reporter, track=track, reason=reason, comment=comment
     )
-    Song.objects.filter(pk=song.pk).update(report_count=F("report_count") + 1)
+    Track.objects.filter(pk=track.pk).update(report_count=F("report_count") + 1)
     return report
 
 
@@ -36,7 +36,7 @@ def resolve_report(*, report, admin, status, reason="") -> Report:
 
     ModerationAction.objects.create(
         admin=admin,
-        song=report.song,
+        track=report.track,
         triggered_by_report=report,
         action_type=ModerationAction.ActionType.DISMISS,
         reason=reason or "Report reviewed.",

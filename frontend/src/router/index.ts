@@ -1,19 +1,57 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
-import { DEFAULT_SONG_ID } from '@/data/songs'
+import { useAuthStore } from '@/stores/auth'
+import { pinia } from '@/stores'
+import LibraryView from '@/views/LibraryView.vue'
+import LoginView from '@/views/LoginView.vue'
 import PlayerView from '@/views/PlayerView.vue'
+import RegisterView from '@/views/RegisterView.vue'
+import SharedView from '@/views/SharedView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    { path: '/', redirect: `/player/${DEFAULT_SONG_ID}` },
+    { path: '/', redirect: '/library' },
+    { path: '/login', name: 'login', component: LoginView },
+    { path: '/register', name: 'register', component: RegisterView },
+    { path: '/library', name: 'library', component: LibraryView },
     {
       path: '/player/:songId',
       name: 'player',
       component: PlayerView,
     },
-    { path: '/:pathMatch(.*)*', redirect: `/player/${DEFAULT_SONG_ID}` },
+    {
+      path: '/listen/:token',
+      name: 'listen',
+      component: SharedView,
+    },
+    {
+      // Kept as an alias for direct SPA access when no share-preview server is
+      // in front; /share/<token> itself is served by Django for Open Graph.
+      path: '/share/:token',
+      name: 'share',
+      component: SharedView,
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/library' },
   ],
+})
+
+// Routes a signed-out visitor may open.
+const PUBLIC_ROUTES = new Set(['login', 'register', 'listen', 'share'])
+// Routes that should bounce an already signed-in visitor to the library.
+const GUEST_ONLY_ROUTES = new Set(['login', 'register'])
+
+router.beforeEach(async (to) => {
+  const auth = useAuthStore(pinia)
+  await auth.bootstrap()
+
+  if (!auth.isAuthenticated && !PUBLIC_ROUTES.has(String(to.name))) {
+    return { name: 'login', query: { redirect: to.fullPath } }
+  }
+  if (auth.isAuthenticated && GUEST_ONLY_ROUTES.has(String(to.name))) {
+    return { name: 'library' }
+  }
+  return true
 })
 
 export default router

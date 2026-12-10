@@ -1,0 +1,81 @@
+import { computed, ref } from 'vue'
+import { defineStore } from 'pinia'
+
+import {
+  clearTokens,
+  getAccessToken,
+  getCurrentUser,
+  login as apiLogin,
+  logout as apiLogout,
+  register as apiRegister,
+  type ApiUser,
+} from '@/api/client'
+
+export type AuthStatus = 'unknown' | 'authenticating' | 'authenticated' | 'anonymous'
+
+export const useAuthStore = defineStore('auth', () => {
+  const user = ref<ApiUser | null>(null)
+  const status = ref<AuthStatus>('unknown')
+  const error = ref<string | null>(null)
+
+  const isAuthenticated = computed(() => status.value === 'authenticated')
+
+  async function bootstrap(): Promise<void> {
+    if (status.value !== 'unknown') return
+    if (!getAccessToken()) {
+      status.value = 'anonymous'
+      return
+    }
+    try {
+      user.value = await getCurrentUser()
+      status.value = 'authenticated'
+    } catch {
+      clearTokens()
+      user.value = null
+      status.value = 'anonymous'
+    }
+  }
+
+  async function login(email: string, password: string): Promise<void> {
+    status.value = 'authenticating'
+    error.value = null
+    try {
+      user.value = await apiLogin(email, password)
+      status.value = 'authenticated'
+    } catch (cause) {
+      status.value = 'anonymous'
+      error.value = cause instanceof Error ? cause.message : String(cause)
+      throw cause
+    }
+  }
+
+  async function register(input: {
+    email: string
+    display_name: string
+    password1: string
+    password2: string
+  }): Promise<void> {
+    status.value = 'authenticating'
+    error.value = null
+    try {
+      user.value = await apiRegister(input)
+      status.value = 'authenticated'
+    } catch (cause) {
+      status.value = 'anonymous'
+      error.value = cause instanceof Error ? cause.message : String(cause)
+      throw cause
+    }
+  }
+
+  async function logout(): Promise<void> {
+    try {
+      await apiLogout()
+    } finally {
+      user.value = null
+      status.value = 'anonymous'
+      error.value = null
+    }
+  }
+
+  return { user, status, error, isAuthenticated, bootstrap, login, register, logout }
+})

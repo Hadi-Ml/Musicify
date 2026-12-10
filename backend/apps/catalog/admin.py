@@ -1,10 +1,20 @@
 from django.contrib import admin
 
-from .models import Artist, AudioFile, FileScanResult, ShareLink, Song, SongArtist
+from .models import (
+    Artist,
+    Artwork,
+    AudioBlob,
+    AudioFile,
+    FileScanResult,
+    ShareLink,
+    Track,
+    TrackArtist,
+    UserSong,
+)
 
 
-class SongArtistInline(admin.TabularInline):
-    model = SongArtist
+class TrackArtistInline(admin.TabularInline):
+    model = TrackArtist
     extra = 1
     autocomplete_fields = ("artist",)
 
@@ -22,21 +32,45 @@ class FileScanResultInline(admin.TabularInline):
     readonly_fields = ("id", "scanned_at")
 
 
-@admin.register(Song)
-class SongAdmin(admin.ModelAdmin):
+@admin.register(Track)
+class TrackAdmin(admin.ModelAdmin):
     list_display = (
         "title",
-        "owner",
+        "created_by",
+        "visibility",
         "source_type",
         "moderation_status",
         "report_count",
         "created_at",
     )
-    list_filter = ("source_type", "moderation_status")
-    search_fields = ("title", "album", "owner__email", "spotify_track_url")
-    readonly_fields = ("id", "created_at", "report_count")
-    inlines = (SongArtistInline, AudioFileInline)
-    list_select_related = ("owner",)
+    list_filter = ("visibility", "source_type", "moderation_status")
+    search_fields = ("title", "album", "created_by__email", "spotify_track_url", "track_key")
+    readonly_fields = ("id", "created_at", "report_count", "track_key", "slug")
+    inlines = (TrackArtistInline, AudioFileInline)
+    list_select_related = ("created_by",)
+
+
+@admin.register(UserSong)
+class UserSongAdmin(admin.ModelAdmin):
+    list_display = ("account", "track", "source", "added_at")
+    list_filter = ("source",)
+    search_fields = ("account__email", "track__title")
+    readonly_fields = ("id", "added_at")
+
+
+@admin.register(Artwork)
+class ArtworkAdmin(admin.ModelAdmin):
+    list_display = ("sha256", "mime", "size_bytes", "created_at")
+    search_fields = ("sha256",)
+    readonly_fields = ("id", "created_at")
+
+
+@admin.register(AudioBlob)
+class AudioBlobAdmin(admin.ModelAdmin):
+    list_display = ("sha256", "format", "size_bytes", "duration_ms", "created_at")
+    list_filter = ("format",)
+    search_fields = ("sha256",)
+    readonly_fields = ("id", "created_at")
 
 
 @admin.register(Artist)
@@ -46,19 +80,18 @@ class ArtistAdmin(admin.ModelAdmin):
     readonly_fields = ("id",)
 
 
-@admin.register(SongArtist)
-class SongArtistAdmin(admin.ModelAdmin):
-    list_display = ("song", "artist", "role")
+@admin.register(TrackArtist)
+class TrackArtistAdmin(admin.ModelAdmin):
+    list_display = ("track", "artist", "role")
     list_filter = ("role",)
-    search_fields = ("song__title", "artist__name")
+    search_fields = ("track__title", "artist__name")
     readonly_fields = ("id",)
 
 
 @admin.register(AudioFile)
 class AudioFileAdmin(admin.ModelAdmin):
-    list_display = ("id", "song", "format", "size_bytes", "uploaded_at")
-    list_filter = ("format",)
-    search_fields = ("song__title", "checksum_sha256")
+    list_display = ("id", "track", "blob", "uploaded_at")
+    search_fields = ("track__title", "blob__sha256")
     readonly_fields = ("id", "uploaded_at")
     inlines = (FileScanResultInline,)
 
@@ -72,7 +105,7 @@ class FileScanResultAdmin(admin.ModelAdmin):
 
 @admin.register(ShareLink)
 class ShareLinkAdmin(admin.ModelAdmin):
-    list_display = ("id", "song", "created_by", "revoked", "access_count", "created_at")
+    list_display = ("id", "track", "created_by", "revoked", "access_count", "created_at")
     list_filter = ("revoked",)
-    search_fields = ("song__title", "token", "created_by__email")
+    search_fields = ("track__title", "token", "created_by__email")
     readonly_fields = ("id", "token", "created_at", "access_count")

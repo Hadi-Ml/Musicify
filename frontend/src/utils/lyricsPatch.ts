@@ -1,6 +1,6 @@
 import type { LyricaData } from 'lyrica'
 
-import { clampLineTime, roundToCentisecond } from '@/utils/time'
+import { clampLineTime, formatTimestamp, roundToCentisecond } from '@/utils/time'
 
 export interface EditorLine {
   index: number
@@ -102,6 +102,39 @@ export function buildEditorLines(data: LyricaData, durationMs: number): EditorLi
 /** Line starts from a saved snapshot, used for the editor's changed-row tint. */
 export function snapshotLineStarts(snapshot: LyricsSnapshot): number[] {
   return snapshot.lines.map((_, index) => snapshot.times[lineStartIndex(snapshot, index)] ?? 0)
+}
+
+/**
+ * Serialise Lyrica's parsed structure back to canonical LRC.
+ *
+ * Line-level data becomes ``[mm:ss.xx]text``; enhanced data restores the
+ * ``<mm:ss.xx>word`` tags from the interleaved timestamp blocks. The result is
+ * what gets stored on the server as this user's overlay.
+ */
+export function serializeLrc(data: LyricsLike): string {
+  const advanced = isAdvancedData(data)
+
+  return data.lines
+    .map((line, index) => {
+      const startIdx = lineStartIndex(data, index)
+      const lineStart = data.times[startIdx] ?? 0
+      const stamp = `[${formatTimestamp(lineStart)}]`
+
+      if (!advanced) {
+        const text = Array.isArray(line) ? line.join('') : line
+        return `${stamp}${text}`
+      }
+
+      const words = Array.isArray(line) ? line : [String(line)]
+      const rendered = words
+        .map((word, wordIndex) => {
+          const wordStart = data.times[startIdx + 1 + wordIndex] ?? lineStart
+          return `<${formatTimestamp(wordStart)}>${word}`
+        })
+        .join('')
+      return `${stamp}${rendered}`
+    })
+    .join('\n')
 }
 
 /**

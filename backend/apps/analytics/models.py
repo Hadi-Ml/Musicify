@@ -7,8 +7,8 @@ class ViewEvent(models.Model):
     """A song play. Anonymous visitors are allowed (``viewed_by`` is NULL)."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    song = models.ForeignKey(
-        "catalog.Song", on_delete=models.CASCADE, related_name="view_events"
+    track = models.ForeignKey(
+        "catalog.Track", on_delete=models.CASCADE, related_name="view_events"
     )
     viewed_by = models.ForeignKey(
         "accounts.Account",
@@ -25,11 +25,11 @@ class ViewEvent(models.Model):
     class Meta:
         ordering = ["-viewed_at"]
         indexes = [
-            models.Index(fields=["song", "viewed_at"], name="viewevent_song_time_idx"),
+            models.Index(fields=["track", "viewed_at"], name="viewevent_song_time_idx"),
         ]
 
     def __str__(self) -> str:
-        return f"view of {self.song_id} at {self.viewed_at}"
+        return f"view of {self.track_id} at {self.viewed_at}"
 
 
 class Recommendation(models.Model):
@@ -37,8 +37,8 @@ class Recommendation(models.Model):
     account = models.ForeignKey(
         "accounts.Account", on_delete=models.CASCADE, related_name="recommendations"
     )
-    song = models.ForeignKey(
-        "catalog.Song", on_delete=models.CASCADE, related_name="recommendations"
+    track = models.ForeignKey(
+        "catalog.Track", on_delete=models.CASCADE, related_name="recommendations"
     )
     score = models.FloatField()
     reason = models.CharField(max_length=255, blank=True, default="")
@@ -51,4 +51,4 @@ class Recommendation(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"recommendation {self.song_id} for {self.account_id} ({self.score:.2f})"
+        return f"recommendation {self.track_id} for {self.account_id} ({self.score:.2f})"

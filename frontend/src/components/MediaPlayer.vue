@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import PosterArt from '@/components/PosterArt.vue'
-import WaveformTimeline from '@/components/WaveformTimeline.vue'
-import type { WaveformStatus } from '@/stores/player'
+import SeekBar from '@/components/SeekBar.vue'
+import type { RepeatMode } from '@/stores/player'
 import { formatClock } from '@/utils/time'
 
 withDefaults(
@@ -14,14 +14,19 @@ withDefaults(
     isPlaying: boolean
     volume: number
     muted: boolean
-    peaks: number[]
-    waveformStatus: WaveformStatus
-    themeKey: number
     pinned?: boolean
+    canPrevious?: boolean
+    canNext?: boolean
+    shuffle?: boolean
+    repeat?: RepeatMode
   }>(),
   {
     posterUrl: null,
     pinned: false,
+    canPrevious: false,
+    canNext: false,
+    shuffle: false,
+    repeat: 'off',
   },
 )
 
@@ -31,6 +36,10 @@ const emit = defineEmits<{
   seek: [ms: number]
   volume: [value: number]
   toggleMute: []
+  previous: []
+  next: []
+  toggleShuffle: []
+  cycleRepeat: []
 }>()
 
 function onVolumeInput(event: Event): void {
@@ -62,6 +71,19 @@ function onVolumeInput(event: Event): void {
         </div>
 
         <div class="media-player__controls">
+          <button
+            class="media-control"
+            type="button"
+            title="Previous track"
+            aria-label="Previous track"
+            :disabled="!canPrevious"
+            @click="emit('previous')"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="media-control__icon">
+              <path d="M7 5h2v14H7zM20 5v14L10 12z" />
+            </svg>
+          </button>
+
           <button
             class="media-control media-control--skip"
             type="button"
@@ -102,6 +124,63 @@ function onVolumeInput(event: Event): void {
             "
           >
             +10
+          </button>
+
+          <button
+            class="media-control"
+            type="button"
+            title="Next track"
+            aria-label="Next track"
+            :disabled="!canNext"
+            @click="emit('next')"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="media-control__icon">
+              <path d="M15 5h2v14h-2zM4 5v14l10-7z" />
+            </svg>
+          </button>
+
+          <button
+            class="media-control"
+            :class="{ 'is-active': shuffle }"
+            type="button"
+            :title="shuffle ? 'Shuffle on' : 'Shuffle off'"
+            aria-label="Toggle shuffle"
+            :aria-pressed="shuffle"
+            @click="emit('toggleShuffle')"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="media-control__icon">
+              <path
+                d="M4 7h3.5l9 10H20M4 17h3.5l3-3.4M14 8.5L16.5 7H20M17 4l3 3-3 3M17 14l3 3-3 3"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+
+          <button
+            class="media-control media-player__repeat"
+            :class="{ 'is-active': repeat !== 'off' }"
+            type="button"
+            :title="
+              repeat === 'one' ? 'Repeat one' : repeat === 'all' ? 'Repeat queue' : 'Repeat off'
+            "
+            aria-label="Cycle repeat mode"
+            @click="emit('cycleRepeat')"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="media-control__icon">
+              <path
+                d="M5 8h11a3 3 0 0 1 3 3v1M19 16H8a3 3 0 0 1-3-3v-1M16 5l3 3-3 3M8 13l-3 3 3 3"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span v-if="repeat === 'one'" class="media-player__repeat-one">1</span>
           </button>
 
           <button
@@ -166,14 +245,10 @@ function onVolumeInput(event: Event): void {
         </div>
       </div>
 
-      <WaveformTimeline
-        class="media-player__waveform"
-        :peaks="peaks"
+      <SeekBar
+        class="media-player__seek"
         :current-time-ms="currentTimeMs"
         :duration-ms="durationMs"
-        :theme-key="themeKey"
-        :loading="waveformStatus === 'loading'"
-        :failed="waveformStatus === 'error'"
         @seek="emit('seek', $event)"
       />
     </div>

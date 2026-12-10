@@ -10,12 +10,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN sed -i 's|deb.debian.org|mirror.arvancloud.ir|g' /etc/apt/sources.list.d/debian.sources
 # ------------------------------------------------------
 
-# System dependencies: PostgreSQL headers, FFmpeg for Phase 3 audio work,
-# gettext for translations, build tools for source distributions.
+# System dependencies: PostgreSQL headers, FFmpeg for audio work, gettext for
+# translations, build tools for source distributions. libglib2.0 is required by
+# PyQt6, which the optional Sunnify importer pulls in even when used headless.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --fix-missing \
         libpq-dev \
         ffmpeg \
+        libglib2.0-0 \
+        git \
         gettext \
         build-essential \
     && rm -rf /var/lib/apt/lists/*
@@ -29,6 +32,15 @@ ENV PIP_INDEX_URL=https://mirror-pypi.runflare.com/simple \
 # ---------------------------------------------
 
 RUN pip install -r requirements-dev.txt
+
+# Optional: install the Sunnify downloader CLI used by the Spotify importer.
+# Build with `docker compose build --build-arg INSTALL_SUNNIFY=true`.
+# Its licence is educational-only and imports stay disabled unless
+# SPOTIFY_IMPORT_ENABLED is set (dev enables them by default).
+ARG INSTALL_SUNNIFY=false
+RUN if [ "$INSTALL_SUNNIFY" = "true" ]; then \
+        pip install "sunnify-spotify-downloader @ git+https://github.com/sunnypatell/sunnify-spotify-downloader.git"; \
+    fi
 
 COPY . .
 

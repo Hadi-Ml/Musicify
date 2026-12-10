@@ -14,6 +14,7 @@ import {
   patchLineStart,
   removeLine,
   renderLyricsDom,
+  serializeLrc,
   snapshotLineStarts,
   updateDomLineTimes,
   updateLineText,
@@ -272,7 +273,7 @@ export function useLyricEngine({ audioEl, lyricsEl }: LyricEngineOptions) {
       const code = audio.error?.code
       store.setAudioError(
         code
-          ? `Audio could not be loaded (media error ${code}). Check that samples/ is mounted and the file exists.`
+          ? `Audio could not be loaded (media error ${code}). The stored file may be missing.`
           : 'Audio could not be loaded.',
       )
     }
@@ -296,11 +297,18 @@ export function useLyricEngine({ audioEl, lyricsEl }: LyricEngineOptions) {
     }
   }
 
-  watch(audioEl, (audio, previous) => {
-    if (audio === previous) return
-    cleanupAudio?.()
-    cleanupAudio = audio ? attachAudio(audio) : null
-  })
+  watch(
+    audioEl,
+    (audio, previous) => {
+      if (audio === previous) return
+      cleanupAudio?.()
+      cleanupAudio = audio ? attachAudio(audio) : null
+    },
+    // The shared player registers its audio element before this view mounts.
+    // Without `immediate`, no listeners attach and the editor never learns the
+    // current lyric line.
+    { immediate: true },
+  )
 
   watch([() => store.lyrics, audioEl, lyricsEl], init, { flush: 'post' })
 
@@ -372,6 +380,21 @@ export function useLyricEngine({ audioEl, lyricsEl }: LyricEngineOptions) {
     instance?.goTo({ index })
   }
 
+  /** Serialise the current live structure for server persistence. */
+  function serializeCurrent(): string | null {
+    if (!instance) return null
+    return serializeLrc(instance.getData())
+  }
+
+  /** Make the current structure the new baseline after a successful save. */
+  function markSaved(): void {
+    if (!instance) return
+    const data = instance.getData()
+    originalSnapshot = cloneSnapshot(data)
+    store.setOriginalTimes([...data.times])
+    store.setDirty(false)
+  }
+
   onBeforeUnmount(() => {
     teardown()
     cleanupAudio?.()
@@ -386,5 +409,7 @@ export function useLyricEngine({ audioEl, lyricsEl }: LyricEngineOptions) {
     removeLineAt,
     resetLyrics,
     seekToLine,
+    serializeCurrent,
+    markSaved,
   }
 }

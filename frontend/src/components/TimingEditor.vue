@@ -12,10 +12,13 @@ const props = defineProps<{
   currentTimeMs: number
   dirty: boolean
   formatLabel: string
+  canRestoreOriginal?: boolean
 }>()
 
 const emit = defineEmits<{
   close: []
+  discard: []
+  restoreOriginal: []
   stamp: [index: number]
   nudge: [index: number, deltaMs: number]
   seek: [index: number]
@@ -23,12 +26,17 @@ const emit = defineEmits<{
   updateText: [index: number, text: string]
   addLine: [afterIndex: number]
   removeLine: [index: number]
-  reset: []
 }>()
 
 const selectedIndex = ref(0)
 const invalidIndex = ref(-1)
 const listEl = ref<HTMLElement | null>(null)
+// Text/timestamp inputs keep a local draft while they have focus. The player
+// updates `currentTimeMs` several times a second; without the drafts Vue would
+// re-apply the old `Value` binding over whatever the user has typed but not
+// committed yet.
+const draftText = ref<Record<number, string>>({})
+const draftTime = ref<Record<number, string>>({})
 
 function clampSelection(): void {
   if (props.lines.length === 0) {
@@ -57,17 +65,28 @@ function commitInput(line: EditorLine, event: Event): void {
   const parsed = parseTimestamp(input.value)
   if (parsed === null) {
     invalidIndex.value = line.index
+    delete draftTime.value[line.index]
     input.value = formatTimestamp(line.startMs)
     return
   }
   invalidIndex.value = -1
   emit('setTime', line.index, parsed)
+  delete draftTime.value[line.index]
+}
+
+function draftTimestamp(line: EditorLine, event: Event): void {
+  draftTime.value[line.index] = (event.target as HTMLInputElement).value
 }
 
 function commitText(line: EditorLine, event: Event): void {
   const input = event.target as HTMLInputElement
-  if (input.value === line.text) return
-  emit('updateText', line.index, input.value)
+  const next = input.value
+  if (next !== line.text) emit('updateText', line.index, next)
+  delete draftText.value[line.index]
+}
+
+function draftLyric(line: EditorLine, event: Event): void {
+  draftText.value[line.index] = (event.target as HTMLInputElement).value
 }
 
 function addAfter(index: number): void {
@@ -101,7 +120,16 @@ function handleKeydown(event: KeyboardEvent): void {
 
 watch(
   () => props.lines,
-  () => clampSelection(),
+  (lines) => {
+    clampSelection()
+    const valid = new Set(lines.map((line) => line.index))
+    for (const key of Object.keys(draftText.value)) {
+      if (!valid.has(Number(key))) delete draftText.value[Number(key)]
+    }
+    for (const key of Object.keys(draftTime.value)) {
+      if (!valid.has(Number(key))) delete draftTime.value[Number(key)]
+    }
+  },
   { deep: false },
 )
 
@@ -125,11 +153,31 @@ onBeforeUnmount(() => {
         <p class="editor__subtitle">
           {{ formatLabel }} · {{ lines.length }} lines ·
           <span :class="['editor__dirty', { 'editor__dirty--on': dirty }]">
-            {{ dirty ? 'unsaved-to-backend (local only)' : 'original lyrics' }}
+            {{ dirty ? 'unsaved edits' : 'saved lyrics' }}
           </span>
         </p>
       </div>
-      <button class="button button--ghost" type="button" @click="emit('close')">Close</button>
+      <div class="editor__header-actions">
+        <button
+          v-if="canRestoreOriginal"
+          class="button button--ghost"
+          type="button"
+          title="Delete your saved lyric edits and load the original catalogue lyrics"
+          @click="emit('restoreOriginal')"
+        >
+          Restore original lyrics
+        </button>
+        <button
+          class="button button--danger-ghost"
+          type="button"
+          title="Discard unsaved lyric edits"
+          :disabled="!dirty"
+          @click="emit('discard')"
+        >
+          Discard
+        </button>
+        <button class="button button--ghost" type="button" @click="emit('close')">Close</button>
+      </div>
     </header>
 
     <div class="editor__hint">
@@ -160,9 +208,10 @@ onBeforeUnmount(() => {
           :class="{ 'editor-row__time--invalid': invalidIndex === line.index }"
           type="text"
           inputmode="decimal"
-          :value="formatTimestamp(line.startMs)"
+          :value="draftTime[line.index] ?? formatTimestamp(line.startMs)"
           :aria-label="`Timestamp for line ${line.index + 1}`"
           @click.stop
+          @input="draftTimestamp(line, $event)"
           @change="commitInput(line, $event)"
           @keydown.enter="($event.target as HTMLInputElement).blur()"
         />
@@ -171,9 +220,10 @@ onBeforeUnmount(() => {
           <input
             class="editor-row__text"
             type="text"
-            :value="line.text"
+            :value="draftText[line.index] ?? line.text"
             placeholder="Empty line"
             :aria-label="`Lyric text for line ${line.index + 1}`"
+            @input="draftLyric(line, $event)"
             @change="commitText(line, $event)"
             @keydown.enter="($event.target as HTMLInputElement).blur()"
           />
@@ -258,9 +308,6 @@ onBeforeUnmount(() => {
           @click="addAtEnd"
         >
           + Add line
-        </button>
-        <button class="button button--danger-ghost" type="button" @click="emit('reset')">
-          Reset lyrics
         </button>
       </div>
     </footer>

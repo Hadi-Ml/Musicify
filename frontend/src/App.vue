@@ -1,11 +1,34 @@
 <script setup lang="ts">
-import { RouterLink, RouterView } from 'vue-router'
+import { computed } from 'vue'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+
+import GlobalPlayer from '@/components/GlobalPlayer.vue'
+import { useAuthStore } from '@/stores/auth'
+import { usePlayerStore } from '@/stores/player'
+
+const auth = useAuthStore()
+const player = usePlayerStore()
+const router = useRouter()
+const route = useRoute()
+
+const displayName = computed(() => auth.user?.display_name || auth.user?.email || 'Signed in')
+// The full player and share pages carry their own audio; reserve shell padding
+// for the pinned bar everywhere else.
+const hasPlayer = computed(
+  () => player.song !== null && route.name !== 'player' && route.name !== 'share',
+)
+
+async function signOut(): Promise<void> {
+  await auth.logout()
+  player.reset()
+  await router.push({ name: 'login' })
+}
 </script>
 
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'app-shell--with-player': hasPlayer }">
     <header class="site-header">
-      <RouterLink class="brand" to="/player/wonderland">
+      <RouterLink class="brand" to="/library">
         <span class="brand__mark" aria-hidden="true">M</span>
         <span class="brand__text">
           Musicify
@@ -13,9 +36,23 @@ import { RouterLink, RouterView } from 'vue-router'
         </span>
       </RouterLink>
 
+      <nav class="site-nav" aria-label="Main">
+        <RouterLink v-if="auth.isAuthenticated" class="site-nav__link" to="/library">
+          Library
+        </RouterLink>
+      </nav>
+
       <div class="site-header__meta">
-        <span class="phase-pill">Phase 1</span>
-        <span class="site-header__note">Vue 3 · Pinia · Lyrica</span>
+        <template v-if="auth.isAuthenticated">
+          <span class="site-header__note">{{ displayName }}</span>
+          <button class="button button--ghost button--small" type="button" @click="signOut">
+            Sign out
+          </button>
+        </template>
+        <template v-else>
+          <RouterLink class="site-nav__link" to="/login">Sign in</RouterLink>
+          <RouterLink class="site-nav__link" to="/register">Create account</RouterLink>
+        </template>
       </div>
     </header>
 
@@ -24,8 +61,10 @@ import { RouterLink, RouterView } from 'vue-router'
     </main>
 
     <footer class="site-footer">
-      <span>Front-end prototype · mock API + LRCLIB · no Django integration yet.</span>
-      <span>Local MP3 samples are dev-only and are not committed to the repository.</span>
+      <span>Shared catalogue · Django API · server-stored lyrics</span>
+      <span>Audio is streamed from the backend; samples are seeded locally.</span>
     </footer>
+
+    <GlobalPlayer />
   </div>
 </template>

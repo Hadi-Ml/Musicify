@@ -19,8 +19,8 @@ class Report(models.Model):
     reporter = models.ForeignKey(
         "accounts.Account", on_delete=models.PROTECT, related_name="reports_made"
     )
-    song = models.ForeignKey(
-        "catalog.Song", on_delete=models.CASCADE, related_name="reports"
+    track = models.ForeignKey(
+        "catalog.Track", on_delete=models.CASCADE, related_name="reports"
     )
     reason = models.CharField(max_length=32, choices=Reason.choices)
     comment = models.TextField(blank=True, default="")
@@ -40,11 +40,11 @@ class Report(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [
-            models.Index(fields=["song", "status"], name="report_song_status_idx"),
+            models.Index(fields=["track", "status"], name="report_song_status_idx"),
         ]
 
     def __str__(self) -> str:
-        return f"{self.get_reason_display()} report on {self.song_id}"
+        return f"{self.get_reason_display()} report on {self.track_id}"
 
 
 class ModerationAction(models.Model):
@@ -57,8 +57,8 @@ class ModerationAction(models.Model):
     admin = models.ForeignKey(
         "accounts.Admin", on_delete=models.PROTECT, related_name="moderation_actions"
     )
-    song = models.ForeignKey(
-        "catalog.Song", on_delete=models.CASCADE, related_name="moderation_actions"
+    track = models.ForeignKey(
+        "catalog.Track", on_delete=models.CASCADE, related_name="moderation_actions"
     )
     triggered_by_report = models.ForeignKey(
         Report,
@@ -75,4 +75,4 @@ class ModerationAction(models.Model):
         ordering = ["-performed_at"]
 
     def __str__(self) -> str:
-        return f"{self.get_action_type_display()} on {self.song_id}"
+        return f"{self.get_action_type_display()} on {self.track_id}"
