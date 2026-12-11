@@ -3210,3 +3210,30 @@ button {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Mobile player expands in place so the lyric line and volume stay reachable. */
+.global-player__expand {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .global-player__expand {
+    display: grid;
+  }
+
+  .global-player--expanded .global-player__lyric {
+    display: block;
+    margin-top: 0.2rem;
+    white-space: normal;
+  }
+
+  .global-player--expanded .global-player__queue,
+  .global-player--expanded .global-player__volume {
+    display: inline-block;
+  }
+
+  .global-player--expanded .global-player__meta {
+    flex-wrap: wrap;
+    row-gap: 0.35rem;
+  }
+}

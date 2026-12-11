@@ -6,11 +6,13 @@ import { RouterLink, useRoute } from 'vue-router'
 import PosterArt from '@/components/PosterArt.vue'
 import SeekBar from '@/components/SeekBar.vue'
 import { useMediaSession } from '@/composables/useMediaSession'
+import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore } from '@/stores/player'
 import { formatClock } from '@/utils/time'
 
 const route = useRoute()
 const store = usePlayerStore()
+const auth = useAuthStore()
 const {
   song,
   isPlaying,
@@ -26,13 +28,13 @@ const {
 } = storeToRefs(store)
 
 const audioEl = ref<HTMLAudioElement | null>(null)
+const expanded = ref(false)
 // Publish track metadata and wire OS/lock-screen transport buttons back to the
 // same shared store that drives the in-page player.
 useMediaSession(store)
-// The full player page has its own transport and share links are standalone
-// pages, so only the audio element stays active there. The pinned bar is hidden,
-// never unmounted, so playback survives route changes.
-const pinnedBarHidden = computed(() => route.name === 'player' || route.name === 'share')
+// A share page is standalone and owns its own audio element. The pinned bar
+// stays visible on every other route, including the full player.
+const pinnedBarHidden = computed(() => route.name === 'share')
 
 const repeatLabel = computed(() => {
   if (repeat.value === 'one') return 'Repeat one'
@@ -106,8 +108,9 @@ function onVolumeInput(event: Event): void {
   store.setVolume(Number((event.target as HTMLInputElement).value))
 }
 
-onMounted(() => {
+onMounted(async () => {
   store.registerAudio(audioEl.value)
+  await store.hydrate()
   applySource()
 })
 
@@ -122,7 +125,7 @@ watch(() => song.value?.audioUrl, applySource)
   <aside
     v-show="!pinnedBarHidden"
     class="global-player"
-    :class="{ 'global-player--idle': !song }"
+    :class="{ 'global-player--idle': !song, 'global-player--expanded': expanded }"
     aria-label="Persistent player"
   >
     <template v-if="song">
@@ -136,7 +139,11 @@ watch(() => song.value?.audioUrl, applySource)
       </div>
 
       <div class="global-player__body">
-        <RouterLink class="global-player__track" :to="`/player/${song.id}`">
+        <component
+          :is="auth.isAuthenticated ? RouterLink : 'div'"
+          class="global-player__track"
+          :to="auth.isAuthenticated ? `/player/${song.id}` : undefined"
+        >
           <PosterArt
             class="global-player__poster"
             :url="song.posterUrl"
@@ -152,7 +159,10 @@ watch(() => song.value?.audioUrl, applySource)
               {{ currentLyricLine || 'Synced lyrics will appear here' }}
             </span>
           </span>
-        </RouterLink>
+        </component>
+        <p class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+          Now playing {{ song.title }} by {{ song.artist }}
+        </p>
 
         <div class="global-player__controls">
           <button
@@ -287,6 +297,24 @@ watch(() => song.value?.audioUrl, applySource)
             aria-label="Volume"
             @input="onVolumeInput"
           />
+          <button
+            class="media-control global-player__expand"
+            type="button"
+            :aria-expanded="expanded"
+            :aria-label="expanded ? 'Collapse player details' : 'Expand player details'"
+            @click="expanded = !expanded"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="media-control__icon">
+              <path
+                :d="expanded ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
         </div>
       </div>
     </template>

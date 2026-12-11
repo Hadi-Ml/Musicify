@@ -14,20 +14,18 @@ import {
 } from '@/api/client'
 import { clearSavedEdits } from '@/services/editsStorage'
 import type { ResolvedLyrics, ResolvedSong } from '@/types/lyrics'
+import type { QueueTrack, RepeatMode } from '@/types/player'
 import type { EditorLine } from '@/utils/lyricsPatch'
 import { lyricLineAt, parseTimedLyrics } from '@/utils/lrc'
+import {
+  clearPlayerState,
+  loadPlayerState,
+  savePlayerState,
+} from '@/utils/playerStorage'
+
+export type { QueueTrack, RepeatMode } from '@/types/player'
 
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'error'
-export type RepeatMode = 'off' | 'all' | 'one'
-
-export interface QueueTrack {
-  id: string
-  title: string
-  artist: string
-  album?: string
-  posterUrl: string | null
-  durationSeconds: number
-}
 
 function toQueueTrack(track: ApiTrack): QueueTrack {
   return {
@@ -116,6 +114,57 @@ export const usePlayerStore = defineStore('player', () => {
   const dirty = ref(false)
 
   let loadToken = 0
+  let hydrated = false
+
+  function persistPlayerState(): void {
+    savePlayerState({
+      queue: queue.value,
+      currentId: song.value?.id ?? null,
+      queueIndex: queueIndex.value,
+      volume: volume.value,
+      muted: muted.value,
+      shuffle: shuffle.value,
+      repeat: repeat.value,
+    })
+  }
+
+  /** Restore the queue and volume after a page reload (audio starts paused). */
+  async function hydrate(): Promise<void> {
+    if (hydrated) return
+    hydrated = true
+    const saved = loadPlayerState()
+    if (!saved) return
+
+    volume.value = saved.volume
+    muted.value = saved.muted
+    shuffle.value = saved.shuffle
+    repeat.value = saved.repeat
+    queue.value = saved.queue
+    queueIndex.value = saved.queueIndex
+    const audio = audioElement.value
+    if (audio) {
+      audio.volume = saved.volume
+      audio.muted = saved.muted
+    }
+
+    const current = saved.queue.find((entry) => entry.id === saved.currentId)
+    // A direct /player/:id visit loads that track immediately. Keep the saved
+    // queue and volume, but never let hydration replace the URL's track.
+    if (song.value || requestedSongId.value) {
+      if (queue.value.length === 0) {
+        queue.value = saved.queue
+        queueIndex.value = saved.queueIndex
+      }
+      return
+    }
+    if (!current) return
+    await load(current.id)
+    if (status.value !== 'ready') {
+      queue.value = []
+      queueIndex.value = -1
+      clearPlayerState()
+    }
+  }
 
   function resetTransient(): void {
     editorOpen.value = false
@@ -147,6 +196,7 @@ export const usePlayerStore = defineStore('player', () => {
       durationMs.value = track.durationSeconds * 1000
       status.value = 'ready'
       if (!song.value.lyrics) error.value = song.value.lyricsError
+      persistPlayerState()
     } catch (cause) {
       if (token !== loadToken) return
       const message = cause instanceof Error ? cause.message : String(cause)
@@ -302,11 +352,13 @@ export const usePlayerStore = defineStore('player', () => {
       return true
     })
     queueIndex.value = startId ? queue.value.findIndex((entry) => entry.id === startId) : -1
+    persistPlayerState()
   }
 
   async function playTrack(songId: string, tracks?: ApiTrack[]): Promise<void> {
     if (tracks && tracks.length > 0) setQueue(tracks, songId)
     else syncQueueIndex(songId)
+    persistPlayerState()
 
     playIntent.value = true
     const audio = audioElement.value
@@ -370,9 +422,11 @@ export const usePlayerStore = defineStore('player', () => {
     volume.value = next
     muted.value = next === 0
     const audio = audioElement.value
-    if (!audio) return
-    audio.volume = next
-    audio.muted = next === 0
+    if (audio) {
+      audio.volume = next
+      audio.muted = next === 0
+    }
+    persistPlayerState()
   }
 
   function toggleMute(): void {
@@ -385,6 +439,7 @@ export const usePlayerStore = defineStore('player', () => {
       volume.value = 0.6
     }
     muted.value = next
+    persistPlayerState()
   }
 
   function stopPlayback(): void {
@@ -414,6 +469,7 @@ export const usePlayerStore = defineStore('player', () => {
     audioError.value = null
     queue.value = []
     queueIndex.value = -1
+    clearPlayerState()
     resetTransient()
   }
 
@@ -491,10 +547,12 @@ export const usePlayerStore = defineStore('player', () => {
 
   function toggleShuffle(): void {
     shuffle.value = !shuffle.value
+    persistPlayerState()
   }
 
   function cycleRepeat(): RepeatMode {
     repeat.value = repeat.value === 'off' ? 'all' : repeat.value === 'all' ? 'one' : 'off'
+    persistPlayerState()
     return repeat.value
   }
 
@@ -542,6 +600,7 @@ export const usePlayerStore = defineStore('player', () => {
     setQueue,
     playTrack,
     playFromQueue,
+    hydrate,
     togglePlayback,
     seek,
     setVolume,
