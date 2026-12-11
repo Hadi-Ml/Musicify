@@ -13,21 +13,28 @@ const password = ref('')
 const passwordConfirm = ref('')
 const submitting = ref(false)
 const localError = ref<string | null>(null)
+const localMessage = ref<string | null>(null)
 
 async function submit(): Promise<void> {
   localError.value = null
+  localMessage.value = null
   if (password.value !== passwordConfirm.value) {
     localError.value = 'The two passwords do not match.'
     return
   }
   submitting.value = true
   try {
-    await auth.register({
+    const verificationRequired = await auth.register({
       email: email.value.trim(),
       display_name: displayName.value.trim(),
       password1: password.value,
       password2: passwordConfirm.value,
     })
+    if (verificationRequired) {
+      localMessage.value =
+        'Account created. Check your inbox for the verification link before signing in.'
+      return
+    }
     await router.push('/library')
   } catch (cause) {
     localError.value = cause instanceof Error ? cause.message : String(cause)
@@ -82,6 +89,7 @@ async function submit(): Promise<void> {
         <p v-if="localError || auth.error" class="inline-warning" role="alert">
           {{ localError || auth.error }}
         </p>
+        <p v-if="localMessage" class="footer-note" role="status">{{ localMessage }}</p>
 
         <button class="button button--primary" type="submit" :disabled="submitting">
           {{ submitting ? 'Creating account…' : 'Create account' }}

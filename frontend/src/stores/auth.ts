@@ -3,11 +3,13 @@ import { defineStore } from 'pinia'
 
 import {
   clearTokens,
+  changePassword as apiChangePassword,
   getAccessToken,
   getCurrentUser,
   login as apiLogin,
   logout as apiLogout,
   register as apiRegister,
+  updateProfile as apiUpdateProfile,
   type ApiUser,
 } from '@/api/client'
 
@@ -79,5 +81,30 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  return { user, status, error, isAuthenticated, bootstrap, login, register, logout }
+  async function updateProfile(displayName: string): Promise<ApiUser> {
+    const updated = await apiUpdateProfile(displayName)
+    user.value = updated
+    return updated
+  }
+
+  function changePassword(input: {
+    oldPassword: string
+    newPassword1: string
+    newPassword2: string
+  }): Promise<{ detail?: string }> {
+    return apiChangePassword(input)
+  }
+
+  return {
+    user,
+    status,
+    error,
+    isAuthenticated,
+    bootstrap,
+    login,
+    register,
+    logout,
+    updateProfile,
+    changePassword,
+  }
 })

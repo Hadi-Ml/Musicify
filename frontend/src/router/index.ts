@@ -6,6 +6,7 @@ import HomeView from '@/views/HomeView.vue'
 import LibraryView from '@/views/LibraryView.vue'
 import LoginView from '@/views/LoginView.vue'
 import PlayerView from '@/views/PlayerView.vue'
+import ProfileView from '@/views/ProfileView.vue'
 import RegisterView from '@/views/RegisterView.vue'
 import SharedView from '@/views/SharedView.vue'
 
@@ -15,6 +16,7 @@ const router = createRouter({
     { path: '/', name: 'home', component: HomeView },
     { path: '/login', name: 'login', component: LoginView },
     { path: '/register', name: 'register', component: RegisterView },
+    { path: '/profile', name: 'profile', component: ProfileView },
     { path: '/library', name: 'library', component: LibraryView },
     {
       path: '/player/:songId',

@@ -41,6 +41,9 @@ async function signOut(): Promise<void> {
         <RouterLink v-if="auth.isAuthenticated" class="site-nav__link" to="/library">
           Library
         </RouterLink>
+        <RouterLink v-if="auth.isAuthenticated" class="site-nav__link" to="/profile">
+          Profile
+        </RouterLink>
       </nav>
 
       <div class="site-header__meta">
