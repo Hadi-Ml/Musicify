@@ -265,6 +265,7 @@ def create_track(
     artist: str = "",
     artists: list[str] | None = None,
     album: str = "",
+    genre: str = "",
     duration_sec: int = 0,
     isrc: str = "",
     spotify_url: str = "",
@@ -297,6 +298,7 @@ def create_track(
         track = Track.objects.create(
             title=title or "Unknown track",
             album=album,
+            genre=genre,
             duration_sec=max(0, duration_sec),
             isrc=isrc,
             track_key=key,
@@ -314,6 +316,7 @@ def create_track(
         for field, value in (
             ("title", title or track.title),
             ("album", album or track.album),
+            ("genre", genre or track.genre),
             ("duration_sec", max(track.duration_sec, duration_sec)),
             ("isrc", isrc or track.isrc),
             ("artwork", artwork or track.artwork),
@@ -383,6 +386,7 @@ def import_uploaded_file(
     title: str = "",
     artist: str = "",
     album: str = "",
+    genre: str = "",
     visibility: str = Track.Visibility.UNLISTED,
     move: bool = False,
 ) -> tuple[Track, AudioFile, UserSong]:
@@ -409,6 +413,7 @@ def import_uploaded_file(
         title=meta.title,
         artist=meta.artist,
         album=meta.album,
+        genre=genre.strip(),
         duration_sec=meta.duration_sec,
         isrc=meta.isrc,
         source_type=Track.SourceType.UPLOADED_FILE,

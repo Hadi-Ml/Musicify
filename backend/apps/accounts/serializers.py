@@ -12,7 +12,11 @@ from .services import register_failed_attempt, reset_failed_attempts
 
 
 class AccountSerializer(serializers.ModelSerializer):
-    """Read-only representation of the authenticated account."""
+    """Account profile.
+
+    ``display_name`` is editable from the profile page; identity, role and
+    verification fields stay read-only.
+    """
 
     class Meta:
         model = Account
@@ -27,7 +31,22 @@ class AccountSerializer(serializers.ModelSerializer):
             "last_login_at",
             "created_at",
         )
-        read_only_fields = fields
+        read_only_fields = (
+            "id",
+            "email",
+            "role",
+            "status",
+            "email_verified",
+            "upload_quota_mb",
+            "last_login_at",
+            "created_at",
+        )
+
+    def validate_display_name(self, value):
+        name = value.strip()
+        if not name:
+            raise serializers.ValidationError("A display name is required.")
+        return name
 
 
 class RegisterSerializer(BaseRegisterSerializer):

@@ -195,7 +195,8 @@ def embed_lyrics(
         existing.save(temp_path)
         # mkstemp creates 0600; keep the original file's permissions.
         os.chmod(temp_path, original_mode)
-        with temp_path.open("rb") as handle:
+        # fsync needs a writable descriptor on Windows.
+        with temp_path.open("rb+") as handle:
             os.fsync(handle.fileno())
         os.replace(temp_path, path)
     finally:

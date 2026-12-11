@@ -23,25 +23,28 @@ from apps.catalog.services import (
 from apps.lyrics.models import Lyrics
 from apps.lyrics.services import create_lyrics_version, resolve_and_store
 
-# (relative path, title, artist, album)
+# (relative path, title, artist, album, genre)
 SAMPLES = (
     (
         "1_1 - WONDERLAND - Neoni (320).mp3",
         "WONDERLAND",
         "Neoni",
         "Wars In A Wonderland",
+        "Electronic",
     ),
     (
         "1_1 - Kingdom Of Cards - Bad Omens (320).mp3",
         "Kingdom Of Cards",
         "Bad Omens",
         "Finding God Before God Finds Me (Deluxe)",
+        "Metal",
     ),
     (
         "1_8 - Said  Done - Bad Omens (320).mp3",
         "Said & Done",
         "Bad Omens",
         "Finding God Before God Finds Me (Deluxe)",
+        "Metal",
     ),
 )
 
@@ -50,6 +53,7 @@ DEMO = (
     "Word Sync Demo",
     "Musicify Demo",
     "License-clean generated demo",
+    "Demo",
 )
 DEMO_LRC = "demo/word-sync.lrc"
 
@@ -112,7 +116,7 @@ class Command(BaseCommand):
         imported = 0
         missing = 0
 
-        for relative, title, artist, album in (*SAMPLES, DEMO):
+        for relative, title, artist, album, genre in (*SAMPLES, DEMO):
             path = root / relative
             if not path.is_file():
                 missing += 1
@@ -124,6 +128,7 @@ class Command(BaseCommand):
                 title=title,
                 artist=artist,
                 album=album,
+                genre=genre,
                 visibility=visibility,
                 move=False,
             )

@@ -68,6 +68,8 @@ class Track(models.Model):
     )
     title = models.CharField(max_length=255)
     album = models.CharField(max_length=255, blank=True, default="")
+    #: Free-form genre used by the public catalogue's category chips.
+    genre = models.CharField(max_length=80, blank=True, default="", db_index=True)
     duration_sec = models.PositiveIntegerField(default=0)
     artwork = models.ForeignKey(
         Artwork,

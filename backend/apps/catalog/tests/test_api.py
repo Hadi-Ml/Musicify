@@ -54,6 +54,7 @@ def test_upload_creates_shared_track_blob_and_membership(user, client_for, media
                 "title": "Uploaded Track",
                 "artist": "Uploader",
                 "album": "Album",
+                "genre": "Rock",
                 "visibility": "unlisted",
             },
             format="multipart",
@@ -63,6 +64,7 @@ def test_upload_creates_shared_track_blob_and_membership(user, client_for, media
     track = Track.objects.get()
     blob = AudioBlob.objects.get()
     assert track.title == "Uploaded Track"
+    assert track.genre == "Rock"
     assert track.created_by == user
     assert track.source_type == Track.SourceType.UPLOADED_FILE
     assert track.audio_file.blob == blob
@@ -196,7 +198,7 @@ def test_lyrics_upload_accepts_utf8_lrc(user, song, client_for):
     assert overlay.lrc_text == WORD_LRC
 
 
-def test_audio_stream_allows_range_and_query_token(user, media_root):
+def test_audio_stream_allows_public_range_and_query_token(user, media_root):
     path = media_root / "audio" / "demo.mp3"
     path.parent.mkdir(parents=True)
     path.write_bytes(b"0123456789abcdef")
@@ -217,23 +219,125 @@ def test_audio_stream_allows_range_and_query_token(user, media_root):
     token = str(AccessToken.for_user(user))
 
     with override_settings(MEDIA_ROOT=media_root):
-        unauthorized = APIClient().get(f"/api/audio/{blob.sha256}/")
+        # Public catalogue audio is streamable without a session.
+        anonymous = APIClient().get(f"/api/audio/{blob.sha256}/", HTTP_RANGE="bytes=0-9")
         response = APIClient().get(
             f"/api/audio/{blob.sha256}/?token={token}", HTTP_RANGE="bytes=0-9"
         )
 
-    # Anonymous access is denied for every audio blob; the endpoint returns
-    # 404 rather than 401 so it does not disclose that a blob exists.
-    assert unauthorized.status_code in (401, 403, 404)
+    assert anonymous.status_code == 206
+    assert b"".join(anonymous.streaming_content) == b"0123456789"
     assert response.status_code == 206
     assert response["Content-Range"] == "bytes 0-9/16"
     assert b"".join(response.streaming_content) == b"0123456789"
 
 
-def test_query_token_is_rejected_outside_media_endpoints(user):
+def test_audio_stream_hides_private_blobs_from_guests(user, media_root):
+    path = media_root / "audio" / "private.mp3"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"private")
+    blob = AudioBlob.objects.create(
+        sha256="b" * 64,
+        storage_path="audio/private.mp3",
+        format=AudioBlob.Format.MP3,
+        size_bytes=7,
+        duration_ms=0,
+    )
+    track = Track.objects.create(
+        created_by=user,
+        title="Private",
+        source_type=Track.SourceType.UPLOADED_FILE,
+        visibility=Track.Visibility.PRIVATE,
+    )
+    AudioFile.objects.create(track=track, blob=blob)
+
+    with override_settings(MEDIA_ROOT=media_root):
+        response = APIClient().get(f"/api/audio/{blob.sha256}/")
+
+    assert response.status_code == 404
+
+
+def test_query_token_is_not_accepted_as_authentication(user):
+    private = Track.objects.create(
+        created_by=user,
+        title="Only for me",
+        source_type=Track.SourceType.UPLOADED_FILE,
+        visibility=Track.Visibility.UNLISTED,
+    )
     token = str(AccessToken.for_user(user))
+
+    # ``?token=`` is only honoured by media endpoints; the catalogue ignores it
+    # and continues to treat the caller as a signed-out visitor.
     response = APIClient().get(f"/api/songs/?token={token}")
-    assert response.status_code in (401, 403)
+
+    assert response.status_code == 200
+    ids = {row["id"] for row in response.data["results"]}
+    assert str(private.id) not in ids
+
+
+def test_anonymous_catalogue_listing_and_search(user, other_user):
+    public = Track.objects.create(
+        created_by=other_user,
+        title="Public Metal",
+        genre="Metal",
+        source_type=Track.SourceType.UPLOADED_FILE,
+        visibility=Track.Visibility.PUBLIC,
+    )
+    private = Track.objects.create(
+        created_by=other_user,
+        title="Private Metal",
+        genre="Metal",
+        source_type=Track.SourceType.UPLOADED_FILE,
+        visibility=Track.Visibility.PRIVATE,
+    )
+
+    anonymous = APIClient()
+    listing = anonymous.get("/api/songs/?scope=catalogue")
+    assert listing.status_code == 200, listing.data
+    ids = {row["id"] for row in listing.data["results"]}
+    assert str(public.id) in ids
+    assert str(private.id) not in ids
+
+    search = anonymous.get("/api/songs/?q=metal")
+    assert search.status_code == 200, search.data
+    assert {row["id"] for row in search.data["results"]} == {str(public.id)}
+
+    by_genre = anonymous.get("/api/songs/?genre=Metal")
+    assert by_genre.status_code == 200, by_genre.data
+    assert {row["id"] for row in by_genre.data["results"]} == {str(public.id)}
+
+
+def test_anonymous_can_open_public_track_detail(user):
+    public = Track.objects.create(
+        created_by=user,
+        title="Open",
+        source_type=Track.SourceType.UPLOADED_FILE,
+        visibility=Track.Visibility.PUBLIC,
+    )
+    private = Track.objects.create(
+        created_by=user,
+        title="Closed",
+        source_type=Track.SourceType.UPLOADED_FILE,
+        visibility=Track.Visibility.PRIVATE,
+    )
+
+    anonymous = APIClient()
+    assert anonymous.get(f"/api/songs/{public.id}/").status_code == 200
+    assert anonymous.get(f"/api/songs/{private.id}/").status_code == 404
+
+
+def test_genre_is_exposed_in_the_track_summary(user):
+    Track.objects.create(
+        created_by=user,
+        title="Genre",
+        genre="Jazz",
+        source_type=Track.SourceType.UPLOADED_FILE,
+        visibility=Track.Visibility.PUBLIC,
+    )
+
+    response = APIClient().get("/api/songs/?scope=catalogue")
+    assert response.status_code == 200, response.data
+    assert response.data["results"][0]["genre"] == "Jazz"
 
 
 def test_import_links_an_existing_upload_instead_of_duplicating(user, media_root):

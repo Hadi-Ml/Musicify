@@ -102,8 +102,14 @@ class SongPagination(PageNumberPagination):
 
 
 class SongListCreateView(APIView):
-    permission_classes = [IsAuthenticated]
     throttle_scope = "upload"
+
+    def get_permissions(self):
+        # Browsing the public catalogue is open to signed-out visitors; every
+        # mutation (upload) still requires a session.
+        if self.request.method == "GET":
+            return [AllowAny()]
+        return [IsAuthenticated()]
 
     def get_throttles(self):
         if self.request.method == "POST":
@@ -113,15 +119,22 @@ class SongListCreateView(APIView):
     def get(self, request):
         queryset = accessible_tracks(request.user)
         scope = request.query_params.get("scope", "all")
+        if not request.user.is_authenticated:
+            # Guests may only browse what is public.
+            scope = "catalogue"
         if scope == "library":
             queryset = queryset.filter(user_songs__account=request.user)
         elif scope == "catalogue":
             queryset = queryset.filter(visibility=Track.Visibility.PUBLIC)
+        genre = request.query_params.get("genre", "").strip()
+        if genre:
+            queryset = queryset.filter(genre__iexact=genre)
         search = request.query_params.get("q", "").strip()
         if search:
             queryset = queryset.filter(
                 Q(title__icontains=search)
                 | Q(album__icontains=search)
+                | Q(genre__icontains=search)
                 | Q(track_artists__artist__name__icontains=search)
             ).distinct()
 
@@ -136,7 +149,11 @@ class SongListCreateView(APIView):
             ),
             Prefetch(
                 "user_lyrics",
-                queryset=UserLyrics.objects.filter(account=request.user),
+                queryset=(
+                    UserLyrics.objects.filter(account=request.user)
+                    if request.user.is_authenticated
+                    else UserLyrics.objects.none()
+                ),
                 to_attr="my_lyrics",
             ),
         )
@@ -176,6 +193,7 @@ class SongListCreateView(APIView):
                 title=data.get("title", ""),
                 artist=data.get("artist", ""),
                 album=data.get("album", ""),
+                genre=data.get("genre", ""),
                 visibility=data.get("visibility", Track.Visibility.UNLISTED),
                 move=True,
             )
@@ -213,7 +231,10 @@ class SongListCreateView(APIView):
 
 
 class SongDetailView(APIView):
-    permission_classes = [IsAuthenticated]
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [AllowAny()]
+        return [IsAuthenticated()]
 
     def get(self, request, pk):
         track = get_object_or_404(_detail_queryset(), pk=pk)
@@ -487,14 +508,16 @@ class AudioStreamView(APIView):
         share = _active_share(request)
         shared_audio = getattr(share.track, "audio_file", None) if share else None
         allowed = bool(shared_audio and shared_audio.blob.sha256 == sha256)
+        if not allowed:
+            # Public catalogue audio can be streamed by signed-out listeners.
+            allowed = blob.audio_files.filter(
+                track__visibility=Track.Visibility.PUBLIC
+            ).exists()
         if not allowed and request.user.is_authenticated:
             allowed = (
                 request.user.is_admin
                 or blob.audio_files.filter(
                     track__user_songs__account=request.user
-                ).exists()
-                or blob.audio_files.filter(
-                    track__visibility=Track.Visibility.PUBLIC
                 ).exists()
                 or blob.audio_files.filter(track__created_by=request.user).exists()
             )
@@ -557,6 +580,9 @@ class ArtworkView(APIView):
         artwork = get_object_or_404(Artwork, sha256=sha256)
         share = _active_share(request)
         allowed = bool(share and share.track.artwork_id and share.track.artwork.sha256 == sha256)
+        if not allowed:
+            # Cover art for a public track is part of the public catalogue.
+            allowed = artwork.tracks.filter(visibility=Track.Visibility.PUBLIC).exists()
         if not allowed and request.user.is_authenticated:
             allowed = (
                 request.user.is_admin

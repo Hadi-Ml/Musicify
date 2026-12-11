@@ -37,6 +37,7 @@ class TrackAdmin(admin.ModelAdmin):
     list_display = (
         "title",
         "created_by",
+        "genre",
         "visibility",
         "source_type",
         "moderation_status",
@@ -44,7 +45,14 @@ class TrackAdmin(admin.ModelAdmin):
         "created_at",
     )
     list_filter = ("visibility", "source_type", "moderation_status")
-    search_fields = ("title", "album", "created_by__email", "spotify_track_url", "track_key")
+    search_fields = (
+        "title",
+        "album",
+        "genre",
+        "created_by__email",
+        "spotify_track_url",
+        "track_key",
+    )
     readonly_fields = ("id", "created_at", "report_count", "track_key", "slug")
     inlines = (TrackArtistInline, AudioFileInline)
     list_select_related = ("created_by",)

@@ -8,13 +8,13 @@ from .models import Track
 
 
 def accessible_tracks(account):
-    """Tracks a signed-in account may see.
+    """Tracks an account may see.
 
-    Public catalogue entries are visible to everyone; unlisted/private entries
-    require a library membership or ownership.
+    Signed-out visitors may browse the public catalogue. Unlisted/private
+    entries require a library membership or ownership.
     """
-    if account is None:
-        return Track.objects.none()
+    if account is None or not getattr(account, "is_authenticated", False):
+        return Track.objects.filter(visibility=Track.Visibility.PUBLIC)
     if getattr(account, "is_admin", False):
         return Track.objects.all()
     return Track.objects.filter(
@@ -25,11 +25,11 @@ def accessible_tracks(account):
 
 
 def can_access_track(track: Track, account) -> bool:
-    if account is None:
+    if track.visibility == Track.Visibility.PUBLIC:
+        return True
+    if account is None or not getattr(account, "is_authenticated", False):
         return False
     if getattr(account, "is_admin", False):
-        return True
-    if track.visibility == Track.Visibility.PUBLIC:
         return True
     if track.created_by_id == account.pk:
         return True

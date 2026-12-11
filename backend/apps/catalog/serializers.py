@@ -47,6 +47,7 @@ class TrackSummarySerializer(serializers.ModelSerializer):
             "artist",
             "artists",
             "album",
+            "genre",
             "durationSeconds",
             "audioUrl",
             "posterUrl",
@@ -162,6 +163,7 @@ class UploadSerializer(serializers.Serializer):
     title = serializers.CharField(required=False, allow_blank=True, max_length=255)
     artist = serializers.CharField(required=False, allow_blank=True, max_length=255)
     album = serializers.CharField(required=False, allow_blank=True, max_length=255)
+    genre = serializers.CharField(required=False, allow_blank=True, max_length=80)
     visibility = serializers.ChoiceField(
         choices=Track.Visibility.choices, required=False, default=Track.Visibility.UNLISTED
     )

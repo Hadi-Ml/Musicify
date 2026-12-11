@@ -268,3 +268,30 @@ def test_registration_auto_activates_when_verification_is_disabled(api_client):
     )
     assert login.status_code == 200, login.data
     assert login.data["access"]
+
+
+def test_profile_can_update_display_name_but_not_email(api_client, user):
+    api_client.force_authenticate(user=user)
+
+    response = api_client.patch(
+        "/api/auth/user/",
+        {"display_name": "Updated Name", "email": "hacker@example.com"},
+        format="json",
+    )
+
+    assert response.status_code == 200, response.data
+    user.refresh_from_db()
+    assert user.display_name == "Updated Name"
+    assert user.email == "user@example.com"
+
+
+def test_profile_rejects_blank_display_name(api_client, user):
+    api_client.force_authenticate(user=user)
+
+    response = api_client.patch(
+        "/api/auth/user/", {"display_name": "   "}, format="json"
+    )
+
+    assert response.status_code == 400
+    user.refresh_from_db()
+    assert user.display_name == "Test User"
