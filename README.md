@@ -96,6 +96,7 @@ operator decision; see [`docs/phase-2-report.md`](docs/phase-2-report.md).
 | `POST /api/auth/login/`, `POST /api/auth/registration/` | JWT login/register |
 | `GET /api/auth/user/` | current account |
 | `GET /api/songs/?scope=all\|library\|catalogue&q=` | catalogue + library |
+| `GET /api/home/` | cached public discovery feed (new, popular, genres, artists) |
 | `POST /api/songs/` | upload MP3/WAV |
 | `POST /api/songs/{id}/` | add a public track to your library |
 | `DELETE /api/songs/{id}/` | remove it from **your** library (the shared track stays) |

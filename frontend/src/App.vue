@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { storeToRefs } from 'pinia'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import GlobalPlayer from '@/components/GlobalPlayer.vue'
 import SiteFooter from '@/components/SiteFooter.vue'
+import { usePosterTheme } from '@/composables/usePosterTheme'
 import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore } from '@/stores/player'
 
@@ -11,6 +13,15 @@ const auth = useAuthStore()
 const player = usePlayerStore()
 const router = useRouter()
 const route = useRoute()
+const { song: currentSong } = storeToRefs(player)
+
+// The whole site borrows the playing track's palette, not just the full player
+// page. When no track is loaded the composable removes its inline variables so
+// every page returns to the default Musicify theme.
+const themePoster = computed(() => currentSong.value?.posterUrl ?? null)
+const themeSeed = computed(() => currentSong.value?.id ?? 'musicify')
+const themeActive = computed(() => currentSong.value !== null)
+usePosterTheme(themePoster, themeSeed, themeActive)
 
 const displayName = computed(() => auth.user?.display_name || auth.user?.email || 'Signed in')
 // Public-dir asset. A bound attribute keeps Vite from trying to resolve the

@@ -7,6 +7,7 @@ from apps.lyrics.services import (
 )
 
 from .access import can_manage_track, can_share_track, in_library
+from .genres import clean_genre
 from .models import ShareLink, Track, TrackArtist
 
 
@@ -29,6 +30,7 @@ def _primary_artist(track: Track) -> str:
 class TrackSummarySerializer(serializers.ModelSerializer):
     artist = serializers.SerializerMethodField()
     artists = serializers.SerializerMethodField()
+    genre = serializers.SerializerMethodField()
     durationSeconds = serializers.IntegerField(source="duration_sec", read_only=True)
     audioUrl = serializers.SerializerMethodField()
     posterUrl = serializers.SerializerMethodField()
@@ -65,6 +67,9 @@ class TrackSummarySerializer(serializers.ModelSerializer):
 
     def get_artists(self, obj: Track) -> list[str]:
         return _artist_names(obj)
+
+    def get_genre(self, obj: Track) -> str:
+        return clean_genre(obj.genre) or ""
 
     def _media_url(self, path: str) -> str:
         share_token = self.context.get("share_token")
@@ -156,6 +161,78 @@ class TrackDetailSerializer(TrackSummarySerializer):
         request = self.context.get("request")
         account = getattr(request, "user", None)
         return bool(account and account.is_authenticated)
+
+
+class HomeTrackSerializer(serializers.ModelSerializer):
+    """Lightweight, cacheable card payload for the discovery home page.
+
+    Unlike :class:`TrackSummarySerializer` this never resolves per-user state
+    (library membership or lyric edits), so the same JSON can be cached in
+    Redis and served to every visitor.
+    """
+
+    artist = serializers.SerializerMethodField()
+    artists = serializers.SerializerMethodField()
+    genre = serializers.SerializerMethodField()
+    durationSeconds = serializers.IntegerField(source="duration_sec", read_only=True)
+    audioUrl = serializers.SerializerMethodField()
+    posterUrl = serializers.SerializerMethodField()
+    libraryCount = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Track
+        fields = (
+            "id",
+            "slug",
+            "title",
+            "artist",
+            "artists",
+            "album",
+            "genre",
+            "durationSeconds",
+            "audioUrl",
+            "posterUrl",
+            "libraryCount",
+            "created_at",
+        )
+
+    def get_artist(self, obj: Track) -> str:
+        return _primary_artist(obj)
+
+    def get_artists(self, obj: Track) -> list[str]:
+        return _artist_names(obj)
+
+    def get_genre(self, obj: Track) -> str:
+        return clean_genre(obj.genre) or ""
+
+    def get_audioUrl(self, obj: Track) -> str | None:
+        audio = getattr(obj, "audio_file", None)
+        if audio is None:
+            return None
+        return f"/api/audio/{audio.blob.sha256}/"
+
+    def get_posterUrl(self, obj: Track) -> str | None:
+        if obj.artwork_id and obj.artwork is not None:
+            return f"/api/artwork/{obj.artwork.sha256}/"
+        return obj.artwork_url or None
+
+    def get_libraryCount(self, obj: Track) -> int:
+        return int(getattr(obj, "library_count", 0) or 0)
+
+
+class HomeGenreSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    trackCount = serializers.IntegerField()
+    posterUrl = serializers.CharField(allow_null=True)
+    sampleTrackId = serializers.CharField(allow_null=True)
+
+
+class HomeArtistSerializer(serializers.Serializer):
+    id = serializers.CharField()
+    name = serializers.CharField()
+    trackCount = serializers.IntegerField()
+    posterUrl = serializers.CharField(allow_null=True)
+    sampleTrackId = serializers.CharField(allow_null=True)
 
 
 class UploadSerializer(serializers.Serializer):

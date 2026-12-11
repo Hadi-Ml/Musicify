@@ -2,20 +2,20 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 
-import type { ApiTrack } from '@/api/client'
+import type { ApiCardTrack } from '@/api/client'
 import PosterArt from '@/components/PosterArt.vue'
 import { formatClock } from '@/utils/time'
 
 const props = withDefaults(
   defineProps<{
-    track: ApiTrack
+    track: ApiCardTrack
     playing?: boolean
     canOpen?: boolean
   }>(),
   { playing: false, canOpen: false },
 )
 
-defineEmits<{ play: [track: ApiTrack] }>()
+defineEmits<{ play: [track: ApiCardTrack] }>()
 
 const duration = computed(() => formatClock(props.track.durationSeconds * 1000))
 </script>

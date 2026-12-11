@@ -1,9 +1,12 @@
 COMPOSE ?= docker compose
 
-.PHONY: up down logs migrate makemigrations test shell createsuperuser
+.PHONY: up-build up down logs migrate makemigrations test shell createsuperuser
+
+up-build:
+	$(COMPOSE) up -d --build
 
 up:
-	$(COMPOSE) up -d --build
+	$(COMPOSE) up -d
 
 down:
 	$(COMPOSE) down

@@ -301,6 +301,9 @@ CACHES = {
     }
 }
 
+# The public discovery feed is global; one Redis entry serves every visitor.
+HOME_FEED_CACHE_SECONDS = env.int("HOME_FEED_CACHE_SECONDS", default=600)
+
 CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://redis:6379/0")
 CELERY_RESULT_BACKEND = env(
     "CELERY_RESULT_BACKEND", default="redis://redis:6379/0"
@@ -313,7 +316,13 @@ CELERY_ENABLE_UTC = True
 CELERY_TASK_TRACK_STARTED = True
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 # Phase 4 will register the recommendation batch here.
-CELERY_BEAT_SCHEDULE: dict[str, dict] = {}
+CELERY_BEAT_SCHEDULE: dict[str, dict] = {
+    # Keep the public home payload hot so a visitor never pays for the rebuild.
+    "warm-home-feed": {
+        "task": "apps.catalog.tasks.warm_home_feed",
+        "schedule": 300.0,
+    },
+}
 
 # ---------------------------------------------------------------------------
 # Lyrics collection & audio embedding
