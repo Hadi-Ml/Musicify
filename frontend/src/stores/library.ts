@@ -23,7 +23,6 @@ export const useLibraryStore = defineStore('library', () => {
   const items = ref<ApiTrack[]>([])
   const status = ref<LibraryStatus>('idle')
   const error = ref<string | null>(null)
-  const scope = ref<'all' | 'library' | 'catalogue'>('all')
   const search = ref('')
   const searching = ref(false)
   let fetchSequence = 0
@@ -40,8 +39,7 @@ export const useLibraryStore = defineStore('library', () => {
     imports.value.some((job) => !ACTIVE_IMPORT_STATUSES.has(job.status)),
   )
 
-  async function fetchTracks(options: { scope?: typeof scope.value; q?: string } = {}) {
-    if (options.scope) scope.value = options.scope
+  async function fetchTracks(options: { q?: string } = {}) {
     if (options.q !== undefined) search.value = options.q
 
     // Every keystroke can start a request. Keep only the newest response so a
@@ -52,7 +50,9 @@ export const useLibraryStore = defineStore('library', () => {
     searching.value = true
     error.value = null
     try {
-      const page = await listTracks({ scope: scope.value, q: search.value })
+      // The library page is deliberately personal: only rows the signed-in
+      // listener saved are returned, never the shared public catalogue.
+      const page = await listTracks({ scope: 'library', q: search.value })
       if (sequence !== fetchSequence) return
       items.value = page.results
       status.value = 'ready'
@@ -67,7 +67,7 @@ export const useLibraryStore = defineStore('library', () => {
 
   async function upload(
     file: File,
-    meta: { title?: string; artist?: string; album?: string; visibility?: string },
+    meta: { title?: string; artist?: string; album?: string; genre?: string; visibility?: string },
   ): Promise<ApiTrack> {
     const track = await uploadTrack(file, meta)
     const existing = items.value.findIndex((item) => item.id === track.id)
@@ -140,7 +140,6 @@ export const useLibraryStore = defineStore('library', () => {
     items,
     status,
     error,
-    scope,
     search,
     searching,
     imports,

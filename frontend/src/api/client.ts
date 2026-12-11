@@ -408,7 +408,13 @@ export function uploadSharePoster(token: string, poster: Blob): Promise<{ poster
 
 export function uploadTrack(
   file: File,
-  meta: { title?: string; artist?: string; album?: string; visibility?: string },
+  meta: {
+    title?: string
+    artist?: string
+    album?: string
+    genre?: string
+    visibility?: string
+  },
 ): Promise<ApiTrack> {
   const form = new FormData()
   form.append('file', file)

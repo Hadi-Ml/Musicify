@@ -1410,12 +1410,6 @@ button {
   font-size: 0.72rem;
 }
 
-.button--active {
-  border-color: rgba(var(--accent-rgb), 0.65);
-  background: rgba(var(--accent-rgb), 0.16);
-  color: var(--accent-strong);
-}
-
 .visually-hidden {
   position: absolute !important;
   width: 1px;
@@ -1551,12 +1545,6 @@ button {
   justify-content: space-between;
   gap: 0.8rem;
   margin-bottom: 1rem;
-}
-
-.scope-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
 }
 
 .search-form {

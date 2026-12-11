@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 
 import SidePanel from '@/components/SidePanel.vue'
 import { createShareLink, type ApiTrack } from '@/api/client'
@@ -9,16 +9,15 @@ import { usePlayerStore } from '@/stores/player'
 
 const library = useLibraryStore()
 const player = usePlayerStore()
-const router = useRouter()
 
 const search = ref('')
-const activeScope = ref<'all' | 'library' | 'catalogue'>('all')
 const panel = ref<'upload' | 'import' | 'edit' | null>(null)
 
 const uploadFile = ref<File | null>(null)
 const uploadTitle = ref('')
 const uploadArtist = ref('')
 const uploadAlbum = ref('')
+const uploadGenre = ref('')
 const uploadVisibility = ref('unlisted')
 const uploading = ref(false)
 const uploadError = ref<string | null>(null)
@@ -40,7 +39,9 @@ const visibleTracks = computed(() => {
   const query = search.value.trim().toLowerCase()
   if (!query) return library.items
   return library.items.filter((track) =>
-    [track.title, track.artist, track.album].some((value) => value?.toLowerCase().includes(query)),
+    [track.title, track.artist, track.album, track.genre].some((value) =>
+      value?.toLowerCase().includes(query),
+    ),
   )
 })
 
@@ -57,8 +58,8 @@ function onFileChange(event: Event): void {
 }
 
 function onPlay(track: ApiTrack): void {
-  void player.playTrack(track.id, library.items)
-  void router.push(`/player/${track.id}`)
+  // Keep the user on the library page; the pinned bar picks up the queue.
+  void player.playTrack(track.id, visibleTracks.value)
 }
 
 function openEdit(track: ApiTrack): void {
@@ -74,20 +75,15 @@ async function searchTracks(): Promise<void> {
     clearTimeout(searchTimer)
     searchTimer = null
   }
-  await library.fetchTracks({ scope: activeScope.value, q: search.value.trim() })
+  await library.fetchTracks({ q: search.value.trim() })
 }
 
 function scheduleSearch(): void {
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(() => {
     searchTimer = null
-    void library.fetchTracks({ scope: activeScope.value, q: search.value.trim() })
+    void library.fetchTracks({ q: search.value.trim() })
   }, 250)
-}
-
-async function setScope(scope: 'all' | 'library' | 'catalogue'): Promise<void> {
-  activeScope.value = scope
-  await searchTracks()
 }
 
 async function submitUpload(): Promise<void> {
@@ -103,6 +99,7 @@ async function submitUpload(): Promise<void> {
       title: uploadTitle.value.trim(),
       artist: uploadArtist.value.trim(),
       album: uploadAlbum.value.trim(),
+      genre: uploadGenre.value.trim(),
       visibility: uploadVisibility.value,
     })
     uploadMessage.value = `Added “${track.title}”. Lyrics are being fetched.`
@@ -110,6 +107,7 @@ async function submitUpload(): Promise<void> {
     uploadTitle.value = ''
     uploadArtist.value = ''
     uploadAlbum.value = ''
+    uploadGenre.value = ''
   } catch (cause) {
     uploadError.value = describeError(cause)
   } finally {
@@ -266,11 +264,11 @@ onBeforeUnmount(() => {
   <section class="library-view">
     <header class="library-hero library-hero--split">
       <div>
-        <p class="track-header__eyebrow">Shared catalogue</p>
+        <p class="track-header__eyebrow">Your collection</p>
         <h1>Your library</h1>
         <p class="muted">
-          Play anything in the catalogue, keep a personal library, and edit lyrics without
-          overwriting the shared recording.
+          Every track you saved lives here. Upload audio, edit lyrics without overwriting the shared
+          recording, and keep listening while the player follows you around the app.
         </p>
       </div>
       <div class="library-hero__actions">
@@ -280,37 +278,25 @@ onBeforeUnmount(() => {
         <button class="button button--ghost" type="button" @click="panel = 'import'">
           Import from Spotify
         </button>
+        <RouterLink class="button button--ghost" to="/">Browse catalogue</RouterLink>
       </div>
     </header>
 
     <article class="player-card library-panel library-panel--list">
       <div class="library-toolbar">
-        <div class="scope-tabs">
-          <button
-            v-for="option in ['all', 'library', 'catalogue'] as const"
-            :key="option"
-            class="button button--ghost button--small"
-            :class="{ 'button--active': activeScope === option }"
-            type="button"
-            @click="setScope(option)"
-          >
-            {{
-              option === 'all' ? 'Everything' : option === 'library' ? 'In my library' : 'Public'
-            }}
-          </button>
-        </div>
         <form class="search-form" @submit.prevent="searchTracks">
           <input
             v-model="search"
             class="field__input"
             type="search"
-            placeholder="Search title, album or artist"
+            placeholder="Search your library"
+            aria-label="Search your library"
           />
           <button class="button button--ghost button--small" type="submit">Search</button>
         </form>
       </div>
 
-      <p v-if="library.status === 'loading'" class="muted">Loading tracks…</p>
+      <p v-if="library.status === 'loading'" class="muted">Loading your library…</p>
       <p v-if="library.error" class="inline-warning" role="alert">{{ library.error }}</p>
       <p
         v-if="library.searching && library.items.length > 0"
@@ -319,15 +305,27 @@ onBeforeUnmount(() => {
       >
         Searching…
       </p>
-      <p v-if="!library.items.length && !library.error && !library.searching" class="muted">
-        <template v-if="search.trim()">No tracks match “{{ search.trim() }}”.</template>
-        <template v-else>
-          Nothing here yet. Upload a file or seed the local samples with
-          <code>python manage.py seed_samples</code>.
-        </template>
-      </p>
+      <div
+        v-if="!visibleTracks.length && !library.error && !library.searching"
+        class="state-card library-empty"
+      >
+        <h2>
+          <template v-if="search.trim()">No tracks match “{{ search.trim() }}”</template>
+          <template v-else>Your library is empty</template>
+        </h2>
+        <p v-if="search.trim()">Clear the search to see everything you saved.</p>
+        <p v-else>
+          Save something from the public catalogue, or upload an MP3 to start your collection.
+        </p>
+        <div class="panel-actions">
+          <button class="button button--primary" type="button" @click="panel = 'upload'">
+            Upload audio
+          </button>
+          <RouterLink class="button button--ghost" to="/">Find music on the home page</RouterLink>
+        </div>
+      </div>
 
-      <ul class="track-list">
+      <ul v-if="visibleTracks.length" class="track-list">
         <li v-for="track in visibleTracks" :key="track.id" class="track-row track-row--calm">
           <button
             class="track-row__play"
@@ -351,6 +349,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="track-row__badges">
+            <span v-if="track.genre" class="badge">{{ track.genre }}</span>
             <span class="badge" :class="{ 'badge--ready': track.lyricsStatus === 'ready' }">
               {{ track.lyricsStatus === 'ready' ? 'Lyrics ready' : 'No lyrics' }}
             </span>
@@ -418,14 +417,23 @@ onBeforeUnmount(() => {
             <input v-model="uploadAlbum" class="field__input" type="text" placeholder="From tags" />
           </label>
           <label class="field">
-            <span class="field__label">Visibility</span>
-            <select v-model="uploadVisibility" class="field__input">
-              <option value="unlisted">Unlisted (library only)</option>
-              <option value="public">Public catalogue</option>
-              <option value="private">Private</option>
-            </select>
+            <span class="field__label">Genre</span>
+            <input
+              v-model="uploadGenre"
+              class="field__input"
+              type="text"
+              placeholder="e.g. Metal"
+            />
           </label>
         </div>
+        <label class="field">
+          <span class="field__label">Visibility</span>
+          <select v-model="uploadVisibility" class="field__input">
+            <option value="unlisted">Unlisted (library only)</option>
+            <option value="public">Public catalogue</option>
+            <option value="private">Private</option>
+          </select>
+        </label>
         <button class="button button--primary" type="submit" :disabled="uploading">
           {{ uploading ? 'Uploading…' : 'Upload track' }}
         </button>
