@@ -125,7 +125,8 @@ onMounted(async () => {
       shape: 'pill',
       text: props.context === 'register' ? 'signup_with' : 'continue_with',
       logo_alignment: 'left',
-      width: 320,
+      // Fit the card on narrow screens instead of clipping the fixed 320px button.
+      width: Math.max(220, Math.min(360, googleButton.value.clientWidth || 320)),
     })
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)

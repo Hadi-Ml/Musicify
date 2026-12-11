@@ -2756,6 +2756,7 @@ button {
 
 .song-card__play {
   position: absolute;
+  z-index: 2;
   right: 0.6rem;
   bottom: 0.6rem;
   display: grid;
@@ -2787,6 +2788,7 @@ button {
 
 .song-card__genre {
   position: absolute;
+  z-index: 2;
   top: 0.55rem;
   left: 0.55rem;
   border: 1px solid rgba(255, 255, 255, 0.16);
@@ -2924,6 +2926,12 @@ button {
 
 .profile-card--identity {
   gap: 1.1rem;
+}
+
+/* The password form is the widest control set; let it use both columns
+   instead of leaving the right column empty below the display-name card. */
+.profile-card:last-child {
+  grid-column: 1 / -1;
 }
 
 .profile-identity {

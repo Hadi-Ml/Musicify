@@ -32,9 +32,10 @@ const expanded = ref(false)
 // Publish track metadata and wire OS/lock-screen transport buttons back to the
 // same shared store that drives the in-page player.
 useMediaSession(store)
-// A share page is standalone and owns its own audio element. The pinned bar
+// Standalone share pages own their own audio element. `/share` redirects through
+// Django to the `/listen` SPA route, so both names must hide the pinned bar. It
 // stays visible on every other route, including the full player.
-const pinnedBarHidden = computed(() => route.name === 'share')
+const pinnedBarHidden = computed(() => route.name === 'listen' || route.name === 'share')
 
 const repeatLabel = computed(() => {
   if (repeat.value === 'one') return 'Repeat one'

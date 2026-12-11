@@ -14,8 +14,10 @@ const route = useRoute()
 
 const displayName = computed(() => auth.user?.display_name || auth.user?.email || 'Signed in')
 // The full player and share pages carry their own audio; reserve shell padding
-// for the pinned bar everywhere else. A standalone share page hides the bar.
-const hasPlayer = computed(() => player.song !== null && route.name !== 'share')
+// for the pinned bar everywhere else. Standalone share pages hide the bar.
+const hasPlayer = computed(
+  () => player.song !== null && route.name !== 'listen' && route.name !== 'share',
+)
 
 async function signOut(): Promise<void> {
   await auth.logout()
