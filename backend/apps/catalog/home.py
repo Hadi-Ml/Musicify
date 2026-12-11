@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from .genres import clean_genre
@@ -21,7 +21,7 @@ from .serializers import (
     HomeTrackSerializer,
 )
 
-HOME_FEED_CACHE_KEY = "catalog:home:v2"
+HOME_FEED_CACHE_KEY = "catalog:home:v3"
 SECTION_LIMIT = 12
 GENRE_LIMIT = 8
 ARTIST_LIMIT = 8
@@ -77,13 +77,15 @@ def _build_genres() -> tuple[list[dict], int]:
     ordered = sorted(grouped.values(), key=lambda item: (-item["track_count"], item["name"]))
     genres: list[dict] = []
     for item in ordered[:GENRE_LIMIT]:
+        base = _public_tracks().filter(genre__iexact=item["name"])
         latest = (
-            _public_tracks()
-            .filter(genre__iexact=item["name"])
+            base.filter(Q(artwork__isnull=False) | ~Q(artwork_url=""))
             .select_related("artwork")
             .order_by("-created_at")
             .first()
         )
+        if latest is None:
+            latest = base.select_related("artwork").order_by("-created_at").first()
         if latest is None:
             continue
         genres.append(
@@ -111,14 +113,15 @@ def _build_artists() -> tuple[list[dict], int]:
 
     artists: list[dict] = []
     for row in rows:
+        base = _public_tracks().filter(track_artists__artist_id=row["artist_id"]).distinct()
         latest = (
-            _public_tracks()
-            .filter(track_artists__artist_id=row["artist_id"])
+            base.filter(Q(artwork__isnull=False) | ~Q(artwork_url=""))
             .select_related("artwork")
-            .distinct()
             .order_by("-created_at")
             .first()
         )
+        if latest is None:
+            latest = base.select_related("artwork").order_by("-created_at").first()
         artists.append(
             {
                 "id": str(row["artist_id"]),

@@ -5,6 +5,7 @@ import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import GlobalPlayer from '@/components/GlobalPlayer.vue'
 import SiteFooter from '@/components/SiteFooter.vue'
+import { useHomeLink } from '@/composables/useHomeLink'
 import { usePosterTheme } from '@/composables/usePosterTheme'
 import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore } from '@/stores/player'
@@ -13,6 +14,7 @@ const auth = useAuthStore()
 const player = usePlayerStore()
 const router = useRouter()
 const route = useRoute()
+const goHome = useHomeLink()
 const { song: currentSong } = storeToRefs(player)
 
 // The whole site borrows the playing track's palette, not just the full player
@@ -48,7 +50,7 @@ async function signOut(): Promise<void> {
 <template>
   <div class="app-shell" :class="{ 'app-shell--with-player': hasPlayer }">
     <header class="site-header">
-      <RouterLink class="brand" to="/">
+      <RouterLink class="brand" to="/" @click="goHome">
         <span class="brand__mark" aria-hidden="true">
           <img :src="logoMark" alt="" width="44" height="44" />
         </span>
@@ -59,7 +61,7 @@ async function signOut(): Promise<void> {
       </RouterLink>
 
       <nav class="site-nav" aria-label="Main">
-        <RouterLink class="site-nav__link" to="/">Home</RouterLink>
+        <RouterLink class="site-nav__link" to="/" @click="goHome">Home</RouterLink>
         <RouterLink v-if="auth.isAuthenticated" class="site-nav__link" to="/library">
           Library
         </RouterLink>

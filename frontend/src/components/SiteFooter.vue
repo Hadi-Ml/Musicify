@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
 
+import { useHomeLink } from '@/composables/useHomeLink'
+
 const year = new Date().getFullYear()
 const githubUrl = 'https://github.com/Hadi-Ml/Musicify'
 const logoMark = `${import.meta.env.BASE_URL}brand/musicify-mark.png`
+const goHome = useHomeLink()
 </script>
 
 <template>
   <footer class="site-footer">
     <div class="site-footer__brand">
-      <span class="site-footer__mark" aria-hidden="true">
+      <RouterLink class="site-footer__mark" to="/" aria-label="Musicify home" @click="goHome">
         <img :src="logoMark" alt="" width="30" height="30" />
-      </span>
+      </RouterLink>
       <div>
         <strong>Musicify</strong>
         <p>A lyric-first player for the music you keep.</p>
@@ -19,7 +22,7 @@ const logoMark = `${import.meta.env.BASE_URL}brand/musicify-mark.png`
     </div>
 
     <nav class="site-footer__links" aria-label="Footer">
-      <RouterLink to="/" class="site-footer__link">Home</RouterLink>
+      <RouterLink to="/" class="site-footer__link" @click="goHome">Home</RouterLink>
       <RouterLink to="/about" class="site-footer__link">About</RouterLink>
       <a
         class="site-footer__link site-footer__github"

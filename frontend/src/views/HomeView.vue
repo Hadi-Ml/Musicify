@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 
 import SongCard from '@/components/SongCard.vue'
 import PosterArt from '@/components/PosterArt.vue'
+import HorizontalShelf from '@/components/HorizontalShelf.vue'
 import type { ApiCardTrack, ApiHomeArtist, ApiHomeGenre } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 import { useCatalogStore } from '@/stores/catalog'
@@ -140,7 +141,7 @@ onBeforeUnmount(() => {
       <kbd class="home-search__shortcut" aria-hidden="true">/</kbd>
     </form>
 
-    <header class="home-hero">
+    <header v-if="browseMode" class="home-hero">
       <div class="home-hero__copy">
         <p class="home-hero__eyebrow">
           <img class="home-hero__mark" :src="logoMark" alt="" width="28" height="28" />
@@ -231,7 +232,7 @@ onBeforeUnmount(() => {
               <p class="home-section__hint">Fresh additions to the public catalogue.</p>
             </div>
           </div>
-          <ul class="home-row">
+          <HorizontalShelf label="New releases">
             <li v-for="track in catalog.newReleases" :key="track.id">
               <SongCard
                 :track="track"
@@ -240,7 +241,7 @@ onBeforeUnmount(() => {
                 @play="onPlay($event, catalog.newReleases)"
               />
             </li>
-          </ul>
+          </HorizontalShelf>
         </section>
 
         <section
@@ -254,7 +255,7 @@ onBeforeUnmount(() => {
               <p class="home-section__hint">The tracks listeners keep in their libraries.</p>
             </div>
           </div>
-          <ul class="home-row">
+          <HorizontalShelf label="Popular right now">
             <li v-for="track in catalog.popular" :key="track.id">
               <SongCard
                 :track="track"
@@ -263,7 +264,7 @@ onBeforeUnmount(() => {
                 @play="onPlay($event, catalog.popular)"
               />
             </li>
-          </ul>
+          </HorizontalShelf>
         </section>
 
         <section
@@ -281,11 +282,15 @@ onBeforeUnmount(() => {
             <li v-for="genre in catalog.genres" :key="genre.name">
               <button
                 class="genre-tile"
+                :class="{ 'genre-tile--fallback': !genre.posterUrl }"
                 :style="genreStyle(genre)"
                 type="button"
                 @click="chooseGenre(genre.name)"
               >
-                <span class="genre-tile__veil" aria-hidden="true"></span>
+                <span v-if="!genre.posterUrl" class="genre-tile__veil" aria-hidden="true"></span>
+                <span v-if="!genre.posterUrl" class="genre-tile__monogram" aria-hidden="true">
+                  {{ initials(genre.name) }}
+                </span>
                 <span class="genre-tile__body">
                   <strong class="genre-tile__name">{{ genre.name }}</strong>
                   <span class="genre-tile__count">
@@ -308,7 +313,7 @@ onBeforeUnmount(() => {
               <p class="home-section__hint">Voices shaping the shared catalogue.</p>
             </div>
           </div>
-          <ul class="artist-row">
+          <HorizontalShelf label="Artists to follow" list-class="artist-row">
             <li v-for="artist in catalog.artists" :key="artist.id">
               <button class="artist-card" type="button" @click="chooseArtist(artist)">
                 <span class="artist-card__avatar">
@@ -321,7 +326,7 @@ onBeforeUnmount(() => {
                 </span>
               </button>
             </li>
-          </ul>
+          </HorizontalShelf>
         </section>
 
         <div
