@@ -54,12 +54,14 @@ export const useAuthStore = defineStore('auth', () => {
     display_name: string
     password1: string
     password2: string
-  }): Promise<void> {
+  }): Promise<boolean> {
     status.value = 'authenticating'
     error.value = null
     try {
-      user.value = await apiRegister(input)
-      status.value = 'authenticated'
+      const result = await apiRegister(input)
+      user.value = result.user
+      status.value = result.user ? 'authenticated' : 'anonymous'
+      return result.verificationRequired
     } catch (cause) {
       status.value = 'anonymous'
       error.value = cause instanceof Error ? cause.message : String(cause)

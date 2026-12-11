@@ -14,6 +14,8 @@ export interface ApiUser {
   status: string
   email_verified: boolean
   upload_quota_mb: number | null
+  last_login_at: string | null
+  created_at: string
 }
 
 export interface ApiLyrics {
@@ -34,6 +36,7 @@ export interface ApiTrack {
   artist: string
   artists: string[]
   album: string
+  genre: string
   durationSeconds: number
   audioUrl: string | null
   posterUrl: string | null
@@ -279,17 +282,49 @@ export async function register(input: {
   display_name: string
   password1: string
   password2: string
-}) {
+}): Promise<{ user: ApiUser | null; verificationRequired: boolean }> {
   const data = await request<{ access?: string; refresh?: string; user?: ApiUser }>(
     '/auth/registration/',
     { method: 'POST', body: input, auth: false },
   )
   if (data.access) {
     setTokens(data.access, data.refresh ?? null)
-    return data.user ?? (await getCurrentUser())
+    return { user: data.user ?? (await getCurrentUser()), verificationRequired: false }
   }
-  // Verification is mandatory on production: no session exists yet.
-  return login(input.email, input.password1)
+  // Production requires e-mail verification before login is possible, so no
+  // session can be started yet.
+  return { user: null, verificationRequired: true }
+}
+
+export async function googleLogin(idToken: string): Promise<ApiUser> {
+  const data = await request<{ access: string; refresh: string; user?: ApiUser }>(
+    '/auth/google/',
+    { method: 'POST', body: { id_token: idToken }, auth: false },
+  )
+  setTokens(data.access, data.refresh)
+  return data.user ?? (await getCurrentUser())
+}
+
+export function updateProfile(displayName: string): Promise<ApiUser> {
+  return request<ApiUser>('/auth/user/', {
+    method: 'PATCH',
+    body: { display_name: displayName },
+  })
+}
+
+export function changePassword(input: {
+  oldPassword: string
+  newPassword1: string
+  newPassword2: string
+}): Promise<{ detail?: string }> {
+  return request<{ detail?: string }>('/auth/password/change/', {
+    method: 'POST',
+    body: {
+      old_password: input.oldPassword,
+      new_password1: input.newPassword1,
+      new_password2: input.newPassword2,
+    },
+  })
 }
 
 export function getCurrentUser(): Promise<ApiUser> {
@@ -309,10 +344,14 @@ export async function logout(): Promise<void> {
 
 // --- Catalogue / library ---------------------------------------------------
 
-export async function listTracks(params: { scope?: string; q?: string } = {}) {
+export async function listTracks(
+  params: { scope?: string; q?: string; genre?: string; page_size?: number } = {},
+) {
   const query = new URLSearchParams()
   if (params.scope) query.set('scope', params.scope)
   if (params.q) query.set('q', params.q)
+  if (params.genre) query.set('genre', params.genre)
+  if (params.page_size) query.set('page_size', String(params.page_size))
   const suffix = query.toString() ? `?${query.toString()}` : ''
   return request<Paginated<ApiTrack>>(`/songs/${suffix}`)
 }

@@ -28,7 +28,7 @@ async function signOut(): Promise<void> {
 <template>
   <div class="app-shell" :class="{ 'app-shell--with-player': hasPlayer }">
     <header class="site-header">
-      <RouterLink class="brand" to="/library">
+      <RouterLink class="brand" to="/">
         <span class="brand__mark" aria-hidden="true">M</span>
         <span class="brand__text">
           Musicify
@@ -37,6 +37,7 @@ async function signOut(): Promise<void> {
       </RouterLink>
 
       <nav class="site-nav" aria-label="Main">
+        <RouterLink class="site-nav__link" to="/">Home</RouterLink>
         <RouterLink v-if="auth.isAuthenticated" class="site-nav__link" to="/library">
           Library
         </RouterLink>
