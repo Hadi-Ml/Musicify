@@ -266,6 +266,12 @@ export function extractPalette(
 }
 
 export function themeToCssVars(palette: ThemePalette): Record<string, string> {
+  // The brand artwork is a blue-neon PNG. Rotating its hue by the difference
+  // between the poster accent and the artwork's own blue keeps the logo in the
+  // same colour family as the rest of the page without a second asset.
+  const logoBaseHue = 220
+  const logoHueRotate = ((palette.primaryHue - logoBaseHue + 540) % 360) - 180
+
   return {
     '--accent': palette.accent,
     '--accent-rgb': palette.accentRgb,
@@ -277,6 +283,7 @@ export function themeToCssVars(palette: ThemePalette): Record<string, string> {
     '--accent-deep-rgb': palette.accentDeepRgb,
     '--accent-soft': palette.accentSoft,
     '--accent-faint': palette.accentFaint,
+    '--logo-hue-rotate': `${Math.round(logoHueRotate)}deg`,
     '--bg': palette.bg,
     '--bg-soft': palette.bgSoft,
     '--panel': palette.panel,

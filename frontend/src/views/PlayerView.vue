@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import MediaPlayer from '@/components/MediaPlayer.vue'
 import PosterArt from '@/components/PosterArt.vue'
@@ -10,12 +10,14 @@ import ShareDialog from '@/components/ShareDialog.vue'
 import SidePanel from '@/components/SidePanel.vue'
 import TimingEditor from '@/components/TimingEditor.vue'
 import { useLyricEngine } from '@/composables/useLyricEngine'
-import { usePosterTheme } from '@/composables/usePosterTheme'
+import { useAuthStore } from '@/stores/auth'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
 import { formatClock } from '@/utils/time'
 
 const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
 const store = usePlayerStore()
 const library = useLibraryStore()
 const {
@@ -49,16 +51,42 @@ const lyricsEl = ref<HTMLElement | null>(null)
 const lyricFile = ref<HTMLInputElement | null>(null)
 const playlistOpen = ref(false)
 const shareOpen = ref(false)
+const savingLibrary = ref(false)
+const libraryError = ref<string | null>(null)
 
 const engine = useLyricEngine({ audioEl: audioElement, lyricsEl })
 
+const isSaved = computed(() => Boolean(song.value?.inLibrary))
+
+async function toggleLibrary(): Promise<void> {
+  const current = song.value
+  if (!current || savingLibrary.value) return
+  if (!auth.isAuthenticated) {
+    await router.push({ name: 'login', query: { redirect: route.fullPath } })
+    return
+  }
+
+  savingLibrary.value = true
+  libraryError.value = null
+  try {
+    if (current.inLibrary) {
+      await library.removeFromLibrary(current.id)
+      current.inLibrary = false
+    } else {
+      await library.addToLibrary(current.id)
+      current.inLibrary = true
+    }
+  } catch (cause) {
+    libraryError.value = cause instanceof Error ? cause.message : String(cause)
+  } finally {
+    savingLibrary.value = false
+  }
+}
+
 const posterUrl = computed(() => song.value?.posterUrl ?? null)
-const themeSeed = computed(() => song.value?.id ?? requestedSongId.value)
 const backdropStyle = computed(() =>
   posterUrl.value ? { backgroundImage: `url(${JSON.stringify(posterUrl.value)})` } : {},
 )
-
-usePosterTheme(posterUrl, themeSeed)
 
 const formatLabel = computed(() => {
   switch (lyrics.value?.format) {
@@ -260,6 +288,32 @@ void watch(
               <div class="track-header__eyebrow-row">
                 <p class="track-header__eyebrow">Now playing</p>
                 <div class="track-header__tools">
+                  <button
+                    class="icon-button"
+                    :class="{ 'icon-button--saved': isSaved }"
+                    type="button"
+                    :disabled="savingLibrary || !song"
+                    :aria-label="isSaved ? 'Remove from your library' : 'Save to your library'"
+                    :aria-pressed="isSaved"
+                    :title="
+                      auth.isAuthenticated
+                        ? isSaved
+                          ? 'Remove from your library'
+                          : 'Save to your library'
+                        : 'Sign in to save this track'
+                    "
+                    @click="toggleLibrary"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        d="M6 4.5h12a1.5 1.5 0 0 1 1.5 1.5v14L12 15.6 4.5 20V6A1.5 1.5 0 0 1 6 4.5Z"
+                        :fill="isSaved ? 'currentColor' : 'none'"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </button>
                   <DownloadMenu :track-id="song.id" />
                   <button
                     v-if="song.canShare"
@@ -342,6 +396,7 @@ void watch(
           {{ audioError }}
         </div>
         <div v-if="saveError" class="inline-warning" role="alert">{{ saveError }}</div>
+        <div v-if="libraryError" class="inline-warning" role="alert">{{ libraryError }}</div>
         <div v-if="error && status === 'ready'" class="inline-warning" role="alert">
           {{ error }}
           <button class="inline-warning__action" type="button" @click="reloadTrack">Retry</button>

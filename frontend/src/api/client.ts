@@ -53,6 +53,51 @@ export interface ApiTrack {
   canEditLyrics?: boolean
 }
 
+/** The minimal track shape a card or the player queue needs. */
+export interface ApiCardTrack {
+  id: string
+  title: string
+  artist: string
+  album: string
+  genre: string
+  durationSeconds: number
+  posterUrl: string | null
+  inLibrary?: boolean
+}
+
+/** A card-sized track from the public discovery feed. */
+export interface ApiHomeTrack extends ApiCardTrack {
+  slug: string | null
+  artists: string[]
+  audioUrl: string | null
+  libraryCount: number
+  created_at: string
+}
+
+export interface ApiHomeGenre {
+  name: string
+  trackCount: number
+  posterUrl: string | null
+  sampleTrackId: string | null
+}
+
+export interface ApiHomeArtist {
+  id: string
+  name: string
+  trackCount: number
+  posterUrl: string | null
+  sampleTrackId: string | null
+}
+
+export interface ApiHomeFeed {
+  generatedAt: string
+  newReleases: ApiHomeTrack[]
+  popular: ApiHomeTrack[]
+  genres: ApiHomeGenre[]
+  artists: ApiHomeArtist[]
+  stats: { tracks: number; artists: number; genres: number }
+}
+
 export interface ApiImportJob {
   id: string
   spotify_url: string
@@ -297,10 +342,21 @@ export async function register(input: {
 }
 
 export async function googleLogin(idToken: string): Promise<ApiUser> {
-  const data = await request<{ access: string; refresh: string; user?: ApiUser }>(
-    '/auth/google/',
-    { method: 'POST', body: { id_token: idToken }, auth: false },
-  )
+  const data = await request<{ access: string; refresh: string; user?: ApiUser }>('/auth/google/', {
+    method: 'POST',
+    body: { id_token: idToken },
+    auth: false,
+  })
+  setTokens(data.access, data.refresh)
+  return data.user ?? (await getCurrentUser())
+}
+
+export async function githubLogin(code: string): Promise<ApiUser> {
+  const data = await request<{ access: string; refresh: string; user?: ApiUser }>('/auth/github/', {
+    method: 'POST',
+    body: { code },
+    auth: false,
+  })
   setTokens(data.access, data.refresh)
   return data.user ?? (await getCurrentUser())
 }
@@ -343,6 +399,10 @@ export async function logout(): Promise<void> {
 }
 
 // --- Catalogue / library ---------------------------------------------------
+
+export function getHomeFeed(): Promise<ApiHomeFeed> {
+  return request<ApiHomeFeed>('/home/', { auth: false })
+}
 
 export async function listTracks(
   params: { scope?: string; q?: string; genre?: string; page_size?: number } = {},

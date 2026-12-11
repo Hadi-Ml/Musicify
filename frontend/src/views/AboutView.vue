@@ -18,9 +18,13 @@ import { RouterLink } from 'vue-router'
       <article class="player-card about-card">
         <h2>What it does</h2>
         <ul class="about-list">
-          <li>Streams audio from the Django API with range requests and a persistent player bar.</li>
+          <li>
+            Streams audio from the Django API with range requests and a persistent player bar.
+          </li>
           <li>Shows line-level LRC or word-synced enhanced LRC while the track plays.</li>
-          <li>Lets every listener keep private lyric edits without changing the shared recording.</li>
+          <li>
+            Lets every listener keep private lyric edits without changing the shared recording.
+          </li>
           <li>Exports the track as MP3 plus a matching LRC, or as a private share link.</li>
         </ul>
       </article>

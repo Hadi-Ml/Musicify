@@ -4,6 +4,7 @@ from .views import (
     ArtworkView,
     AudioStreamView,
     DownloadView,
+    HomeFeedView,
     SharedTrackView,
     SharePosterFileView,
     SongDetailView,
@@ -14,6 +15,7 @@ from .views import (
 app_name = "catalog"
 
 urlpatterns = [
+    path("home/", HomeFeedView.as_view(), name="home-feed"),
     path("songs/", SongListCreateView.as_view(), name="song-list"),
     path("songs/<uuid:pk>/", SongDetailView.as_view(), name="song-detail"),
     path("songs/<uuid:pk>/download/", DownloadView.as_view(), name="song-download"),

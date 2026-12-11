@@ -14,6 +14,7 @@ const search = ref('')
 const panel = ref<'upload' | 'import' | 'edit' | null>(null)
 
 const uploadFile = ref<File | null>(null)
+const uploadInput = ref<HTMLInputElement | null>(null)
 const uploadTitle = ref('')
 const uploadArtist = ref('')
 const uploadAlbum = ref('')
@@ -22,6 +23,16 @@ const uploadVisibility = ref('unlisted')
 const uploading = ref(false)
 const uploadError = ref<string | null>(null)
 const uploadMessage = ref<string | null>(null)
+
+const SUPPORTED_UPLOAD = /\.(mp3|wav)$/i
+
+const uploadFileName = computed(() => uploadFile.value?.name ?? '')
+const uploadFileSize = computed(() => {
+  const bytes = uploadFile.value?.size ?? 0
+  if (!bytes) return ''
+  const mb = bytes / (1024 * 1024)
+  return mb >= 1 ? `${mb.toFixed(1)} MB` : `${(bytes / 1024).toFixed(0)} KB`
+})
 
 const spotifyUrl = ref('')
 const importing = ref(false)
@@ -54,7 +65,16 @@ function describeError(cause: unknown): string {
 
 function onFileChange(event: Event): void {
   const input = event.target as HTMLInputElement
-  uploadFile.value = input.files?.[0] ?? null
+  const file = input.files?.[0] ?? null
+  uploadFile.value = file
+  uploadError.value = null
+  uploadMessage.value = null
+  if (!file) return
+  // Mobile pickers can hand over music files that are not MP3/WAV (m4a, opus,
+  // flac…). Say so up front instead of letting the submit look like a no-op.
+  if (!SUPPORTED_UPLOAD.test(file.name)) {
+    uploadError.value = `“${file.name}” is not an MP3 or WAV file. Convert it to MP3 first.`
+  }
 }
 
 function onPlay(track: ApiTrack): void {
@@ -93,6 +113,10 @@ async function submitUpload(): Promise<void> {
     uploadError.value = 'Choose an MP3 or WAV file first.'
     return
   }
+  if (!SUPPORTED_UPLOAD.test(uploadFile.value.name)) {
+    uploadError.value = `“${uploadFile.value.name}” is not an MP3 or WAV file. Convert it to MP3 first.`
+    return
+  }
   uploading.value = true
   try {
     const track = await library.upload(uploadFile.value, {
@@ -104,6 +128,7 @@ async function submitUpload(): Promise<void> {
     })
     uploadMessage.value = `Added “${track.title}”. Lyrics are being fetched.`
     uploadFile.value = null
+    if (uploadInput.value) uploadInput.value.value = ''
     uploadTitle.value = ''
     uploadArtist.value = ''
     uploadAlbum.value = ''
@@ -390,11 +415,18 @@ onBeforeUnmount(() => {
         <label class="field">
           <span class="field__label">MP3 or WAV</span>
           <input
+            ref="uploadInput"
             class="field__input"
             type="file"
-            accept=".mp3,.wav,audio/mpeg,audio/wav"
+            accept="audio/*,.mp3,.wav"
             @change="onFileChange"
           />
+          <span v-if="uploadFileName" class="footer-note">
+            {{ uploadFileName }}<span v-if="uploadFileSize"> · {{ uploadFileSize }}</span>
+          </span>
+          <span v-else class="footer-note">
+            Keep this page open while the file uploads. Accepted: MP3, WAV.
+          </span>
         </label>
         <div class="field-row">
           <label class="field">

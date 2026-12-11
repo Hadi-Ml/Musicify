@@ -8,6 +8,7 @@ import {
   saveTrackLyrics,
   uploadTrackLyrics,
   withMediaToken,
+  type ApiCardTrack,
   type ApiLyrics,
   type ApiTrack,
   type LyricsResponse,
@@ -17,17 +18,13 @@ import type { ResolvedLyrics, ResolvedSong } from '@/types/lyrics'
 import type { QueueTrack, RepeatMode } from '@/types/player'
 import type { EditorLine } from '@/utils/lyricsPatch'
 import { lyricLineAt, parseTimedLyrics } from '@/utils/lrc'
-import {
-  clearPlayerState,
-  loadPlayerState,
-  savePlayerState,
-} from '@/utils/playerStorage'
+import { clearPlayerState, loadPlayerState, savePlayerState } from '@/utils/playerStorage'
 
 export type { QueueTrack, RepeatMode } from '@/types/player'
 
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'error'
 
-function toQueueTrack(track: ApiTrack): QueueTrack {
+function toQueueTrack(track: ApiCardTrack): QueueTrack {
   return {
     id: track.id,
     title: track.title,
@@ -343,7 +340,7 @@ export const usePlayerStore = defineStore('player', () => {
     if (index >= 0) queueIndex.value = index
   }
 
-  function setQueue(tracks: ApiTrack[], startId?: string): void {
+  function setQueue(tracks: ApiCardTrack[], startId?: string): void {
     if (tracks.length === 0) return
     const seen = new Set<string>()
     queue.value = tracks.map(toQueueTrack).filter((track) => {
@@ -355,7 +352,7 @@ export const usePlayerStore = defineStore('player', () => {
     persistPlayerState()
   }
 
-  async function playTrack(songId: string, tracks?: ApiTrack[]): Promise<void> {
+  async function playTrack(songId: string, tracks?: ApiCardTrack[]): Promise<void> {
     if (tracks && tracks.length > 0) setQueue(tracks, songId)
     else syncQueueIndex(songId)
     persistPlayerState()

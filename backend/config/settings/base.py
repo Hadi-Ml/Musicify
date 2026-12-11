@@ -161,6 +161,7 @@ REST_FRAMEWORK = {
         "login": env("THROTTLE_LOGIN", default="10/min"),
         "register": env("THROTTLE_REGISTER", default="5/hour"),
         "google": env("THROTTLE_GOOGLE", default="20/min"),
+        "github": env("THROTTLE_GITHUB", default="20/min"),
         "token_refresh": env("THROTTLE_TOKEN_REFRESH", default="30/min"),
         "password_reset": env("THROTTLE_PASSWORD_RESET", default="5/hour"),
         "dj_rest_auth": env("THROTTLE_DJ_REST_AUTH", default="60/min"),
@@ -256,6 +257,7 @@ GITHUB_OAUTH_CALLBACK_URL = env(
     default="http://localhost:5173/auth/github/callback",
 )
 
+
 # ---------------------------------------------------------------------------
 # Login lockout policy (enforced in apps.accounts.serializers)
 # ---------------------------------------------------------------------------
@@ -299,6 +301,9 @@ CACHES = {
     }
 }
 
+# The public discovery feed is global; one Redis entry serves every visitor.
+HOME_FEED_CACHE_SECONDS = env.int("HOME_FEED_CACHE_SECONDS", default=600)
+
 CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://redis:6379/0")
 CELERY_RESULT_BACKEND = env(
     "CELERY_RESULT_BACKEND", default="redis://redis:6379/0"
@@ -311,7 +316,13 @@ CELERY_ENABLE_UTC = True
 CELERY_TASK_TRACK_STARTED = True
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 # Phase 4 will register the recommendation batch here.
-CELERY_BEAT_SCHEDULE: dict[str, dict] = {}
+CELERY_BEAT_SCHEDULE: dict[str, dict] = {
+    # Keep the public home payload hot so a visitor never pays for the rebuild.
+    "warm-home-feed": {
+        "task": "apps.catalog.tasks.warm_home_feed",
+        "schedule": 300.0,
+    },
+}
 
 # ---------------------------------------------------------------------------
 # Lyrics collection & audio embedding

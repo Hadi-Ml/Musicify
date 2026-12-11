@@ -19,6 +19,7 @@ from apps.accounts.constants import AccountRole, AccountStatus
 from apps.core.models import AuditLog, Notification
 from apps.moderation.models import ModerationAction
 
+from .home import invalidate_home_feed
 from .models import (
     Artwork,
     Artist,
@@ -337,6 +338,7 @@ def create_track(
             track.save(update_fields=changed)
 
     attach_artists(track, artists or ([artist] if artist else []))
+    invalidate_home_feed()
     return track, created
 
 
@@ -353,9 +355,11 @@ def attach_audio(track: Track, source: Path, *, move: bool = False) -> AudioFile
 def add_to_library(
     account, track: Track, *, source: str = UserSong.Source.SAVED
 ) -> UserSong:
-    membership, _ = UserSong.objects.get_or_create(
+    membership, created = UserSong.objects.get_or_create(
         account=account, track=track, defaults={"source": source}
     )
+    if created:
+        invalidate_home_feed()
     return membership
 
 
@@ -472,6 +476,7 @@ def remove_song(*, song, admin, reason, triggered_by_report=None):
             type=Notification.Type.CONTENT_REMOVED,
             payload={"song_id": str(song.id), "title": song.title, "reason": reason},
         )
+    invalidate_home_feed()
     return song
 
 

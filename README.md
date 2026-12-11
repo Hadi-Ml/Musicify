@@ -43,7 +43,7 @@ never mutated.
 ```bash
 cp .env.example .env
 docker compose up --build
-docker compose exec web python manage.py migrate
+# Migrations run automatically when the web container starts.
 docker compose exec web python manage.py seed_samples --with-lyrics
 ```
 
@@ -77,6 +77,9 @@ Copy `.env.example` to `.env`. The frontend reads `VITE_API_BASE_URL` (default
 
 Notable backend flags:
 
+- `GOOGLE_OAUTH_CALLBACK_URL` and `GITHUB_OAUTH_CALLBACK_URL` configure the
+  OAuth callback URLs. Compose passes the GitHub value to the frontend as
+  `VITE_GITHUB_OAUTH_CALLBACK_URL`, so both sides use the same URL.
 - `ACCOUNT_EMAIL_VERIFICATION=none` in `config/settings/dev.py`, so local
   registration signs in immediately. Production keeps the mandatory flow.
 - `SPOTIFY_IMPORT_ENABLED` is on in dev and off in the shipped defaults.
@@ -93,6 +96,7 @@ operator decision; see [`docs/phase-2-report.md`](docs/phase-2-report.md).
 | `POST /api/auth/login/`, `POST /api/auth/registration/` | JWT login/register |
 | `GET /api/auth/user/` | current account |
 | `GET /api/songs/?scope=all\|library\|catalogue&q=` | catalogue + library |
+| `GET /api/home/` | cached public discovery feed (new, popular, genres, artists) |
 | `POST /api/songs/` | upload MP3/WAV |
 | `POST /api/songs/{id}/` | add a public track to your library |
 | `DELETE /api/songs/{id}/` | remove it from **your** library (the shared track stays) |

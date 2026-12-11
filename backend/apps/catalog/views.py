@@ -32,6 +32,7 @@ from .access import (
 )
 from .embedding import plain_text
 from .exports import download_basename, effective_lyrics, export_lyrics_audio
+from .home import get_home_feed, invalidate_home_feed
 from .models import Artwork, AudioBlob, ShareLink, Track, UserSong
 from .serializers import (
     ShareLinkSerializer,
@@ -99,6 +100,19 @@ class SongPagination(PageNumberPagination):
     page_size = 50
     page_size_query_param = "page_size"
     max_page_size = 200
+
+
+class HomeFeedView(APIView):
+    """Public, Redis-backed discovery payload for the home page."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        response = Response(get_home_feed())
+        # The payload is global and contains no private state. Let the browser
+        # keep it briefly while Redis absorbs the cross-user load.
+        response["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
+        return response
 
 
 class SongListCreateView(APIView):
@@ -266,6 +280,7 @@ class SongDetailView(APIView):
         if not can_access_track(track, request.user):
             raise Http404
         UserSong.objects.filter(account=request.user, track=track).delete()
+        invalidate_home_feed()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def patch(self, request, pk):
@@ -282,6 +297,7 @@ class SongDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         track.visibility = serializer.validated_data["visibility"]
         track.save(update_fields=["visibility"])
+        invalidate_home_feed()
         track = _detail_queryset().get(pk=track.pk)
         return Response(
             TrackDetailSerializer(track, context={"request": request}).data

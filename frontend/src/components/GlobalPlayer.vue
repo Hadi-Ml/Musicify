@@ -32,10 +32,12 @@ const expanded = ref(false)
 // Publish track metadata and wire OS/lock-screen transport buttons back to the
 // same shared store that drives the in-page player.
 useMediaSession(store)
-// Standalone share pages own their own audio element. `/share` redirects through
-// Django to the `/listen` SPA route, so both names must hide the pinned bar. It
-// stays visible on every other route, including the full player.
-const pinnedBarHidden = computed(() => route.name === 'listen' || route.name === 'share')
+// The full player and the standalone share page own their own audio element.
+// `/share` redirects through Django to the `/listen` SPA route, so both names
+// hide the pinned bar. It stays visible on every other route.
+const pinnedBarHidden = computed(
+  () => route.name === 'player' || route.name === 'listen' || route.name === 'share',
+)
 
 const repeatLabel = computed(() => {
   if (repeat.value === 'one') return 'Repeat one'
@@ -250,6 +252,18 @@ watch(() => song.value?.audioUrl, applySource)
               />
             </svg>
             <span v-if="repeat === 'one'" class="global-player__repeat-one">1</span>
+          </button>
+
+          <button
+            class="media-control global-player__stop"
+            type="button"
+            title="Stop and close the player"
+            aria-label="Stop playback and close the player"
+            @click="store.reset()"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="media-control__icon">
+              <rect x="6.5" y="6.5" width="11" height="11" rx="1.6" />
+            </svg>
           </button>
         </div>
 

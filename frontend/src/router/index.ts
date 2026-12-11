@@ -44,7 +44,15 @@ const router = createRouter({
 })
 
 // Routes a signed-out visitor may open.
-const PUBLIC_ROUTES = new Set(['home', 'about', 'login', 'register', 'listen', 'share', 'github-callback'])
+const PUBLIC_ROUTES = new Set([
+  'home',
+  'about',
+  'login',
+  'register',
+  'listen',
+  'share',
+  'github-callback',
+])
 // Routes that should bounce an already signed-in visitor to the library.
 const GUEST_ONLY_ROUTES = new Set(['login', 'register'])
 

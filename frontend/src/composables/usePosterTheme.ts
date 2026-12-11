@@ -23,14 +23,27 @@ function applyPosterImage(url: string | null | undefined): void {
   document.documentElement.style.setProperty('--poster-image', url ? cssUrl(url) : 'none')
 }
 
+/** Remove the inline palette so the stylesheet's default theme takes over. */
+export function clearPosterTheme(): void {
+  const root = document.documentElement
+  for (const name of Object.keys(themeToCssVars(fallbackPalette('musicify')))) {
+    root.style.removeProperty(name)
+  }
+  root.style.removeProperty('--poster-image')
+}
+
 /**
  * Load the current poster, sample it on a tiny canvas and publish a
  * contrast-safe palette as CSS variables. Falls back to a stable hue derived
  * from the song id when artwork is missing or canvas access is blocked.
+ *
+ * When ``active`` resolves to false (no track loaded), every inline variable is
+ * removed so the page returns to its own default theme.
  */
 export function usePosterTheme(
   posterUrl: Ref<string | null | undefined>,
   seed: Ref<string>,
+  active?: Ref<boolean>,
   onApplied?: () => void,
 ): void {
   let token = 0
@@ -80,8 +93,13 @@ export function usePosterTheme(
   }
 
   watch(
-    [posterUrl, seed],
-    ([url, seedValue]) => {
+    () => [posterUrl.value, seed.value, active?.value ?? true] as const,
+    ([url, seedValue, isActive]) => {
+      if (!isActive) {
+        token += 1
+        clearPosterTheme()
+        return
+      }
       void load(url, seedValue)
     },
     { immediate: true },
@@ -89,7 +107,6 @@ export function usePosterTheme(
 
   onBeforeUnmount(() => {
     token += 1
-    apply(fallbackPalette('musicify'))
-    applyPosterImage(null)
+    clearPosterTheme()
   })
 }

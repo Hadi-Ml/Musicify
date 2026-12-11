@@ -1,5 +1,6 @@
-"""DRF endpoints for login, logout, refresh and Google sign-in."""
+"""DRF endpoints for login, logout, refresh and social sign-in."""
 
+from allauth.socialaccount.providers.github.views import GitHubOAuth2Adapter
 from allauth.socialaccount.providers.google.views import GoogleOAuth2Adapter
 from allauth.socialaccount.providers.oauth2.client import OAuth2Client
 from django.conf import settings
@@ -9,17 +10,15 @@ from dj_rest_auth.views import LoginView as BaseLoginView
 from dj_rest_auth.views import LogoutView as BaseLogoutView
 from rest_framework.exceptions import PermissionDenied
 from rest_framework_simplejwt.views import TokenRefreshView as BaseTokenRefreshView
-from allauth.socialaccount.providers.github.views import GitHubOAuth2Adapter
-
 
 from .constants import AccountStatus
 from .models import Account
+from .serializers import GoogleLoginSerializer
 from .services import (
     decode_refresh_user_id,
     record_refresh_token,
     revoke_refresh_token,
 )
-from .serializers import GoogleLoginSerializer
 
 
 class RegisterView(BaseRegisterView):
@@ -92,10 +91,11 @@ class GoogleLoginView(SocialLoginView):
 
 class GitHubLoginView(SocialLoginView):
     """Exchanges a GitHub OAuth code for JWTs."""
+
     adapter_class = GitHubOAuth2Adapter
     client_class = OAuth2Client
     callback_url = settings.GITHUB_OAUTH_CALLBACK_URL
-    throttle_scope = "google"
+    throttle_scope = "github"
 
     def login(self):
         user = self.serializer.validated_data["user"]

@@ -6,12 +6,12 @@ import {
   changePassword as apiChangePassword,
   getAccessToken,
   getCurrentUser,
+  githubLogin as apiGithubLogin,
   googleLogin as apiGoogleLogin,
   login as apiLogin,
   logout as apiLogout,
   register as apiRegister,
   updateProfile as apiUpdateProfile,
-  setTokens, // 👈 این رو اضافه کردیم
   type ApiUser,
 } from '@/api/client'
 
@@ -70,23 +70,7 @@ export const useAuthStore = defineStore('auth', () => {
     status.value = 'authenticating'
     error.value = null
     try {
-      const response = await fetch('http://localhost:8000/api/auth/github/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code }),
-      })
-
-      if (!response.ok) {
-        throw new Error('GitHub authentication failed on backend')
-      }
-
-      const data = await response.json()
-
-      // 🌟 نکته کلیدی: استفاده از تابع setTokens خود پروژه
-      setTokens(data.access, data.refresh)
-
-      // اطلاعات کاربر از پاسخ بک‌اند گرفته میشه
-      user.value = data.user
+      user.value = await apiGithubLogin(code)
       status.value = 'authenticated'
     } catch (cause) {
       status.value = 'anonymous'
