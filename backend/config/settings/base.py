@@ -6,6 +6,7 @@ project-root ``.env`` file) so no secrets are committed.
 
 from datetime import timedelta
 from pathlib import Path
+import os
 
 import environ
 
@@ -53,6 +54,7 @@ INSTALLED_APPS = [
     "apps.moderation",
     "apps.analytics",
     "apps.ingest",
+    "allauth.socialaccount.providers.github",
 ]
 
 MIDDLEWARE = [
@@ -234,11 +236,24 @@ SOCIALACCOUNT_PROVIDERS = {
         "SCOPE": ["profile", "email"],
         "AUTH_PARAMS": {"access_type": "online"},
         "OAUTH_PKCE_ENABLED": True,
-    }
+    },
+    "github": {
+        "APP": {
+            "client_id": env("GITHUB_CLIENT_ID", default=""),
+            "secret": env("GITHUB_CLIENT_SECRET", default=""),
+            "key": "",
+        },
+        "SCOPE": ["user:email"],
+    },
 }
 GOOGLE_OAUTH_CALLBACK_URL = env(
     "GOOGLE_OAUTH_CALLBACK_URL",
     default="http://localhost:5173/auth/google/callback",
+)
+
+GITHUB_OAUTH_CALLBACK_URL = env(
+    "GITHUB_OAUTH_CALLBACK_URL",
+    default="http://localhost:5173/auth/github/callback",
 )
 
 # ---------------------------------------------------------------------------

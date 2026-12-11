@@ -2,6 +2,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
+from apps.accounts.views import GoogleLoginView, GitHubLoginView
 
 from apps.accounts.views import (
     GoogleLoginView,
@@ -46,6 +47,7 @@ urlpatterns = [
     # Remaining dj-rest-auth endpoints (user details, password reset/change,
     # token verify).
     path("api/auth/", include("dj_rest_auth.urls")),
+    path("api/auth/github/", GitHubLoginView.as_view(), name="github_login_api"),
 ]
 
 if settings.DEBUG:

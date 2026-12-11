@@ -10,6 +10,7 @@ import PlayerView from '@/views/PlayerView.vue'
 import ProfileView from '@/views/ProfileView.vue'
 import RegisterView from '@/views/RegisterView.vue'
 import SharedView from '@/views/SharedView.vue'
+import GitHubCallback from '@/views/GitHubCallback.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -20,6 +21,7 @@ const router = createRouter({
     { path: '/register', name: 'register', component: RegisterView },
     { path: '/profile', name: 'profile', component: ProfileView },
     { path: '/library', name: 'library', component: LibraryView },
+    { path: '/auth/github/callback', name: 'github-callback', component: GitHubCallback },
     {
       path: '/player/:songId',
       name: 'player',
@@ -42,7 +44,7 @@ const router = createRouter({
 })
 
 // Routes a signed-out visitor may open.
-const PUBLIC_ROUTES = new Set(['home', 'about', 'login', 'register', 'listen', 'share'])
+const PUBLIC_ROUTES = new Set(['home', 'about', 'login', 'register', 'listen', 'share', 'github-callback'])
 // Routes that should bounce an already signed-in visitor to the library.
 const GUEST_ONLY_ROUTES = new Set(['login', 'register'])
 

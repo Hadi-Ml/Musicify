@@ -9,6 +9,8 @@ from dj_rest_auth.views import LoginView as BaseLoginView
 from dj_rest_auth.views import LogoutView as BaseLogoutView
 from rest_framework.exceptions import PermissionDenied
 from rest_framework_simplejwt.views import TokenRefreshView as BaseTokenRefreshView
+from allauth.socialaccount.providers.github.views import GitHubOAuth2Adapter
+
 
 from .constants import AccountStatus
 from .models import Account
@@ -75,6 +77,24 @@ class GoogleLoginView(SocialLoginView):
     client_class = OAuth2Client
     callback_url = settings.GOOGLE_OAUTH_CALLBACK_URL
     serializer_class = GoogleLoginSerializer
+    throttle_scope = "google"
+
+    def login(self):
+        user = self.serializer.validated_data["user"]
+        if user.status == AccountStatus.REMOVED or user.is_locked:
+            raise PermissionDenied("This account is not available.")
+        super().login()
+        if self.refresh_token:
+            record_refresh_token(
+                account=self.user, token=self.refresh_token, request=self.request
+            )
+
+
+class GitHubLoginView(SocialLoginView):
+    """Exchanges a GitHub OAuth code for JWTs."""
+    adapter_class = GitHubOAuth2Adapter
+    client_class = OAuth2Client
+    callback_url = settings.GITHUB_OAUTH_CALLBACK_URL
     throttle_scope = "google"
 
     def login(self):

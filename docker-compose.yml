@@ -20,6 +20,8 @@ services:
         VITE_PROXY_TARGET: "http://web:8000"
         # Same Google client the API verifies; exposed to Vite at startup.
         VITE_GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+        VITE_GITHUB_CLIENT_ID: "${GITHUB_CLIENT_ID:-}"
+        
 
   db:
     image: postgres:16-alpine

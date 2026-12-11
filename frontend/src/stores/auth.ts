@@ -11,6 +11,7 @@ import {
   logout as apiLogout,
   register as apiRegister,
   updateProfile as apiUpdateProfile,
+  setTokens, // 👈 این رو اضافه کردیم
   type ApiUser,
 } from '@/api/client'
 
@@ -57,6 +58,35 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = null
     try {
       user.value = await apiGoogleLogin(idToken)
+      status.value = 'authenticated'
+    } catch (cause) {
+      status.value = 'anonymous'
+      error.value = cause instanceof Error ? cause.message : String(cause)
+      throw cause
+    }
+  }
+
+  async function loginWithGitHub(code: string): Promise<void> {
+    status.value = 'authenticating'
+    error.value = null
+    try {
+      const response = await fetch('http://localhost:8000/api/auth/github/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+      })
+
+      if (!response.ok) {
+        throw new Error('GitHub authentication failed on backend')
+      }
+
+      const data = await response.json()
+
+      // 🌟 نکته کلیدی: استفاده از تابع setTokens خود پروژه
+      setTokens(data.access, data.refresh)
+
+      // اطلاعات کاربر از پاسخ بک‌اند گرفته میشه
+      user.value = data.user
       status.value = 'authenticated'
     } catch (cause) {
       status.value = 'anonymous'
@@ -117,6 +147,7 @@ export const useAuthStore = defineStore('auth', () => {
     bootstrap,
     login,
     loginWithGoogle,
+    loginWithGitHub,
     register,
     logout,
     updateProfile,
