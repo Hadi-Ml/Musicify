@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 
 import { useAuthStore } from '@/stores/auth'
 import { pinia } from '@/stores'
+import AboutView from '@/views/AboutView.vue'
 import HomeView from '@/views/HomeView.vue'
 import LibraryView from '@/views/LibraryView.vue'
 import LoginView from '@/views/LoginView.vue'
@@ -14,6 +15,7 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/', name: 'home', component: HomeView },
+    { path: '/about', name: 'about', component: AboutView },
     { path: '/login', name: 'login', component: LoginView },
     { path: '/register', name: 'register', component: RegisterView },
     { path: '/profile', name: 'profile', component: ProfileView },
@@ -40,7 +42,7 @@ const router = createRouter({
 })
 
 // Routes a signed-out visitor may open.
-const PUBLIC_ROUTES = new Set(['home', 'login', 'register', 'listen', 'share'])
+const PUBLIC_ROUTES = new Set(['home', 'about', 'login', 'register', 'listen', 'share'])
 // Routes that should bounce an already signed-in visitor to the library.
 const GUEST_ONLY_ROUTES = new Set(['login', 'register'])
 

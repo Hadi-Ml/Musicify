@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import GlobalPlayer from '@/components/GlobalPlayer.vue'
+import SiteFooter from '@/components/SiteFooter.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore } from '@/stores/player'
 
@@ -64,10 +65,7 @@ async function signOut(): Promise<void> {
       <RouterView />
     </main>
 
-    <footer class="site-footer">
-      <span>Shared catalogue · Django API · server-stored lyrics</span>
-      <span>Audio is streamed from the backend; samples are seeded locally.</span>
-    </footer>
+    <SiteFooter />
 
     <GlobalPlayer />
   </div>
