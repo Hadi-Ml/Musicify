@@ -3237,3 +3237,109 @@ button {
     row-gap: 0.35rem;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Social sign-in
+   --------------------------------------------------------------------------- */
+
+.social-login {
+  display: grid;
+  gap: 0.7rem;
+  margin-top: 1.1rem;
+}
+
+.social-login__divider {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.social-login__divider::before,
+.social-login__divider::after {
+  height: 1px;
+  flex: 1;
+  background: var(--border);
+  content: '';
+}
+
+.social-login__buttons {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.social-login__google {
+  min-height: 2.6rem;
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.social-button {
+  display: flex;
+  width: 100%;
+  min-height: 2.6rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.55rem 0.9rem;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
+}
+
+.social-button:hover:not(:disabled) {
+  border-color: rgba(var(--accent-rgb), 0.5);
+  background: rgba(var(--accent-rgb), 0.12);
+}
+
+.social-button:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 0.78;
+}
+
+.social-button svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  flex: none;
+}
+
+.social-button--github svg {
+  fill: currentColor;
+}
+
+.social-button__soon {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.1rem 0.45rem;
+  color: var(--muted);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.social-login__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.45;
+}
+
+.social-login__note code {
+  border-radius: 4px;
+  padding: 0.05rem 0.3rem;
+  background: rgba(255, 255, 255, 0.07);
+}

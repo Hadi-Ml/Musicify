@@ -6,6 +6,7 @@ import {
   changePassword as apiChangePassword,
   getAccessToken,
   getCurrentUser,
+  googleLogin as apiGoogleLogin,
   login as apiLogin,
   logout as apiLogout,
   register as apiRegister,
@@ -43,6 +44,19 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = null
     try {
       user.value = await apiLogin(email, password)
+      status.value = 'authenticated'
+    } catch (cause) {
+      status.value = 'anonymous'
+      error.value = cause instanceof Error ? cause.message : String(cause)
+      throw cause
+    }
+  }
+
+  async function loginWithGoogle(idToken: string): Promise<void> {
+    status.value = 'authenticating'
+    error.value = null
+    try {
+      user.value = await apiGoogleLogin(idToken)
       status.value = 'authenticated'
     } catch (cause) {
       status.value = 'anonymous'
@@ -102,6 +116,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     bootstrap,
     login,
+    loginWithGoogle,
     register,
     logout,
     updateProfile,

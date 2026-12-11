@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
+import SocialLoginButtons from '@/components/SocialLoginButtons.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -25,6 +26,11 @@ async function submit(): Promise<void> {
   } finally {
     submitting.value = false
   }
+}
+
+async function onSocialSuccess(): Promise<void> {
+  const target = typeof route.query.redirect === 'string' ? route.query.redirect : '/library'
+  await router.push(target)
 }
 </script>
 
@@ -59,6 +65,8 @@ async function submit(): Promise<void> {
           {{ submitting ? 'Signing in…' : 'Sign in' }}
         </button>
       </form>
+
+      <SocialLoginButtons @success="onSocialSuccess" />
 
       <p class="auth-card__switch">
         No account yet?
