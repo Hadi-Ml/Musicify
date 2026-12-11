@@ -17,8 +17,9 @@ export default defineConfig(({ mode }) => {
       },
     },
 
-    // Audio and artwork now stream from Django. No sample directory is served.
-    publicDir: false,
+    // Static brand icons and favicons live in public/. Audio and artwork still
+    // stream from Django; no sample directory is served by Vite.
+    publicDir: 'public',
 
     server: {
       host: '0.0.0.0',

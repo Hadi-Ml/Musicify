@@ -3,12 +3,15 @@ import { RouterLink } from 'vue-router'
 
 const year = new Date().getFullYear()
 const githubUrl = 'https://github.com/Hadi-Ml/Musicify'
+const logoMark = `${import.meta.env.BASE_URL}brand/musicify-mark.png`
 </script>
 
 <template>
   <footer class="site-footer">
     <div class="site-footer__brand">
-      <span class="site-footer__mark" aria-hidden="true">M</span>
+      <span class="site-footer__mark" aria-hidden="true">
+        <img :src="logoMark" alt="" width="30" height="30" />
+      </span>
       <div>
         <strong>Musicify</strong>
         <p>A lyric-first player for the music you keep.</p>

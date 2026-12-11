@@ -13,10 +13,18 @@ const router = useRouter()
 const route = useRoute()
 
 const displayName = computed(() => auth.user?.display_name || auth.user?.email || 'Signed in')
+// Public-dir asset. A bound attribute keeps Vite from trying to resolve the
+// absolute URL as a module import during the production build.
+const logoMark = `${import.meta.env.BASE_URL}brand/musicify-mark.png`
 // The full player and share pages carry their own audio; reserve shell padding
-// for the pinned bar everywhere else. Standalone share pages hide the bar.
+// for the pinned bar everywhere else. Both routes hide the pinned bar so the
+// page never shows two transports at once.
 const hasPlayer = computed(
-  () => player.song !== null && route.name !== 'listen' && route.name !== 'share',
+  () =>
+    player.song !== null &&
+    route.name !== 'player' &&
+    route.name !== 'listen' &&
+    route.name !== 'share',
 )
 
 async function signOut(): Promise<void> {
@@ -30,7 +38,9 @@ async function signOut(): Promise<void> {
   <div class="app-shell" :class="{ 'app-shell--with-player': hasPlayer }">
     <header class="site-header">
       <RouterLink class="brand" to="/">
-        <span class="brand__mark" aria-hidden="true">M</span>
+        <span class="brand__mark" aria-hidden="true">
+          <img :src="logoMark" alt="" width="44" height="44" />
+        </span>
         <span class="brand__text">
           Musicify
           <small>lyric player</small>

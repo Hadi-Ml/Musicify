@@ -43,7 +43,7 @@ never mutated.
 ```bash
 cp .env.example .env
 docker compose up --build
-docker compose exec web python manage.py migrate
+# Migrations run automatically when the web container starts.
 docker compose exec web python manage.py seed_samples --with-lyrics
 ```
 
@@ -77,6 +77,9 @@ Copy `.env.example` to `.env`. The frontend reads `VITE_API_BASE_URL` (default
 
 Notable backend flags:
 
+- `GOOGLE_OAUTH_CALLBACK_URL` and `GITHUB_OAUTH_CALLBACK_URL` configure the
+  OAuth callback URLs. Compose passes the GitHub value to the frontend as
+  `VITE_GITHUB_OAUTH_CALLBACK_URL`, so both sides use the same URL.
 - `ACCOUNT_EMAIL_VERIFICATION=none` in `config/settings/dev.py`, so local
   registration signs in immediately. Production keeps the mandatory flow.
 - `SPOTIFY_IMPORT_ENABLED` is on in dev and off in the shipped defaults.

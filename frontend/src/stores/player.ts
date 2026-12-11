@@ -17,11 +17,7 @@ import type { ResolvedLyrics, ResolvedSong } from '@/types/lyrics'
 import type { QueueTrack, RepeatMode } from '@/types/player'
 import type { EditorLine } from '@/utils/lyricsPatch'
 import { lyricLineAt, parseTimedLyrics } from '@/utils/lrc'
-import {
-  clearPlayerState,
-  loadPlayerState,
-  savePlayerState,
-} from '@/utils/playerStorage'
+import { clearPlayerState, loadPlayerState, savePlayerState } from '@/utils/playerStorage'
 
 export type { QueueTrack, RepeatMode } from '@/types/player'
 

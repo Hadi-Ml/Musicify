@@ -82,14 +82,7 @@ onBeforeUnmount(() => {
         <label class="visually-hidden" for="home-search">Search the public catalogue</label>
         <span class="home-search__icon" aria-hidden="true">
           <svg viewBox="0 0 24 24">
-            <circle
-              cx="11"
-              cy="11"
-              r="6.5"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-            />
+            <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8" />
             <path
               d="m16 16 4.5 4.5"
               fill="none"
@@ -135,7 +128,12 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div v-if="catalog.status === 'loading'" class="song-grid" aria-busy="true" aria-label="Loading tracks">
+    <div
+      v-if="catalog.status === 'loading'"
+      class="song-grid"
+      aria-busy="true"
+      aria-label="Loading tracks"
+    >
       <div v-for="index in 8" :key="index" class="song-card song-card--skeleton">
         <div class="skeleton song-card__skeleton-art"></div>
         <div class="skeleton song-card__skeleton-line"></div>
@@ -154,8 +152,8 @@ onBeforeUnmount(() => {
       <h2 v-else-if="catalog.genre">Nothing in {{ catalog.genre }} yet</h2>
       <h2 v-else>The catalogue is waiting for its first track</h2>
       <p v-if="catalog.items.length === 0">
-        Seed the local samples with <code>python manage.py seed_samples --public</code> or upload the
-        first song from your library.
+        Seed the local samples with <code>python manage.py seed_samples --public</code> or upload
+        the first song from your library.
       </p>
       <p v-else>Try a different search, or clear the filters to see every public track.</p>
       <button class="button button--ghost" type="button" @click="catalog.resetFilters()">

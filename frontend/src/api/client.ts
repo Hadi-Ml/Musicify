@@ -297,10 +297,21 @@ export async function register(input: {
 }
 
 export async function googleLogin(idToken: string): Promise<ApiUser> {
-  const data = await request<{ access: string; refresh: string; user?: ApiUser }>(
-    '/auth/google/',
-    { method: 'POST', body: { id_token: idToken }, auth: false },
-  )
+  const data = await request<{ access: string; refresh: string; user?: ApiUser }>('/auth/google/', {
+    method: 'POST',
+    body: { id_token: idToken },
+    auth: false,
+  })
+  setTokens(data.access, data.refresh)
+  return data.user ?? (await getCurrentUser())
+}
+
+export async function githubLogin(code: string): Promise<ApiUser> {
+  const data = await request<{ access: string; refresh: string; user?: ApiUser }>('/auth/github/', {
+    method: 'POST',
+    body: { code },
+    auth: false,
+  })
   setTokens(data.access, data.refresh)
   return data.user ?? (await getCurrentUser())
 }

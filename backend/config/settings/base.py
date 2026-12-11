@@ -161,6 +161,7 @@ REST_FRAMEWORK = {
         "login": env("THROTTLE_LOGIN", default="10/min"),
         "register": env("THROTTLE_REGISTER", default="5/hour"),
         "google": env("THROTTLE_GOOGLE", default="20/min"),
+        "github": env("THROTTLE_GITHUB", default="20/min"),
         "token_refresh": env("THROTTLE_TOKEN_REFRESH", default="30/min"),
         "password_reset": env("THROTTLE_PASSWORD_RESET", default="5/hour"),
         "dj_rest_auth": env("THROTTLE_DJ_REST_AUTH", default="60/min"),
@@ -255,6 +256,7 @@ GITHUB_OAUTH_CALLBACK_URL = env(
     "GITHUB_OAUTH_CALLBACK_URL",
     default="http://localhost:5173/auth/github/callback",
 )
+
 
 # ---------------------------------------------------------------------------
 # Login lockout policy (enforced in apps.accounts.serializers)
