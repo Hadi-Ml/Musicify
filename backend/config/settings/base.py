@@ -366,11 +366,31 @@ SPOTIFY_IMPORT_DAILY_LIMIT = env.int("SPOTIFY_IMPORT_DAILY_LIMIT", default=3)
 # ``sunnify`` must be on PATH, or point this at the binary directly.
 SUNNIFY_BIN = env("SUNNIFY_BIN", default="sunnify")
 SUNNIFY_COOKIES_FILE = env("SUNNIFY_COOKIES_FILE", default="")
+# Hard cap for one Sunnify download run. Without this a stuck yt-dlp/ffmpeg
+# process can hold a Celery worker (and the queued import) forever.
+SUNNIFY_DOWNLOAD_TIMEOUT = env.int("SUNNIFY_DOWNLOAD_TIMEOUT", default=1800)
 # Destination root for imported audio. Defaults to MEDIA_ROOT/imports.
 SUNNIFY_OUTPUT_ROOT = env("SUNNIFY_OUTPUT_ROOT", default="")
 # Owner attributed to imported songs (created on demand).
 SPOTIFY_IMPORT_OWNER_EMAIL = env(
     "SPOTIFY_IMPORT_OWNER_EMAIL", default="system@musicify.local"
+)
+
+# ---------------------------------------------------------------------------
+# Genre enrichment
+# ---------------------------------------------------------------------------
+# Deezer's public API is keyless. It is used only as a best-effort fill after
+# upload/import; manual and embedded (ID3 TCON) genres always win.
+GENRE_LOOKUP_ENABLED = env.bool("GENRE_LOOKUP_ENABLED", default=True)
+GENRE_LOOKUP_TIMEOUT = env.int("GENRE_LOOKUP_TIMEOUT", default=5)
+GENRE_LOOKUP_CACHE_SECONDS = env.int(
+    "GENRE_LOOKUP_CACHE_SECONDS", default=60 * 60 * 24 * 30
+)
+GENRE_LOOKUP_NEGATIVE_CACHE_SECONDS = env.int(
+    "GENRE_LOOKUP_NEGATIVE_CACHE_SECONDS", default=60 * 60 * 24
+)
+GENRE_LOOKUP_USER_AGENT = env(
+    "GENRE_LOOKUP_USER_AGENT", default="Musicify/0.1 (+https://musicify.local)"
 )
 
 # ---------------------------------------------------------------------------

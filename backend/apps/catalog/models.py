@@ -35,6 +35,24 @@ class Artwork(models.Model):
         return f"artwork {self.sha256[:12]}"
 
 
+class Genre(models.Model):
+    """A normalised genre that can belong to many tracks.
+
+    ``Track.genre`` remains the primary display genre for compatibility with
+    older clients, while this relation lets one recording appear under several
+    categories (for example ``Metal`` and ``Alternative``).
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=80, unique=True, db_index=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class Track(models.Model):
     """A canonical, shared recording.
 
@@ -70,6 +88,10 @@ class Track(models.Model):
     album = models.CharField(max_length=255, blank=True, default="")
     #: Free-form genre used by the public catalogue's category chips.
     genre = models.CharField(max_length=80, blank=True, default="", db_index=True)
+    #: Full N:N genre set. ``genre`` mirrors the primary name for legacy clients.
+    genres = models.ManyToManyField(
+        Genre, related_name="tracks", blank=True
+    )
     duration_sec = models.PositiveIntegerField(default=0)
     artwork = models.ForeignKey(
         Artwork,

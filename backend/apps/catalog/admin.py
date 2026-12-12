@@ -6,6 +6,7 @@ from .models import (
     AudioBlob,
     AudioFile,
     FileScanResult,
+    Genre,
     ShareLink,
     Track,
     TrackArtist,
@@ -55,7 +56,14 @@ class TrackAdmin(admin.ModelAdmin):
     )
     readonly_fields = ("id", "created_at", "report_count", "track_key", "slug")
     inlines = (TrackArtistInline, AudioFileInline)
+    filter_horizontal = ("genres",)
     list_select_related = ("created_by",)
+
+
+@admin.register(Genre)
+class GenreAdmin(admin.ModelAdmin):
+    list_display = ("name",)
+    search_fields = ("name",)
 
 
 @admin.register(UserSong)

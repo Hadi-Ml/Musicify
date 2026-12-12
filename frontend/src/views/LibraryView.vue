@@ -50,7 +50,7 @@ const visibleTracks = computed(() => {
   const query = search.value.trim().toLowerCase()
   if (!query) return library.items
   return library.items.filter((track) =>
-    [track.title, track.artist, track.album, track.genre].some((value) =>
+    [track.title, track.artist, track.album, track.genre, ...(track.genres ?? [])].some((value) =>
       value?.toLowerCase().includes(query),
     ),
   )
@@ -374,7 +374,9 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="track-row__badges">
-            <span v-if="track.genre" class="badge">{{ track.genre }}</span>
+            <span v-if="track.genres?.length || track.genre" class="badge">
+              {{ track.genres?.length ? track.genres.join(' · ') : track.genre }}
+            </span>
             <span class="badge" :class="{ 'badge--ready': track.lyricsStatus === 'ready' }">
               {{ track.lyricsStatus === 'ready' ? 'Lyrics ready' : 'No lyrics' }}
             </span>

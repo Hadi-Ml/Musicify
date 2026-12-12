@@ -79,7 +79,7 @@ def _resolve_share_token(token: str | None) -> ShareLink | None:
 def _detail_queryset():
     return Track.objects.select_related(
         "audio_file__blob", "artwork", "created_by"
-    ).prefetch_related("track_artists__artist")
+    ).prefetch_related("track_artists__artist", "genres")
 
 
 def _parse_range(header: str, size: int) -> tuple[int, int] | None:
@@ -147,13 +147,16 @@ class SongListCreateView(APIView):
             queryset = queryset.filter(visibility=Track.Visibility.PUBLIC)
         genre = request.query_params.get("genre", "").strip()
         if genre:
-            queryset = queryset.filter(genre__iexact=genre)
+            queryset = queryset.filter(
+                Q(genre__iexact=genre) | Q(genres__name__iexact=genre)
+            ).distinct()
         search = request.query_params.get("q", "").strip()
         if search:
             queryset = queryset.filter(
                 Q(title__icontains=search)
                 | Q(album__icontains=search)
                 | Q(genre__icontains=search)
+                | Q(genres__name__icontains=search)
                 | Q(track_artists__artist__name__icontains=search)
             ).distinct()
 
@@ -161,6 +164,7 @@ class SongListCreateView(APIView):
             "audio_file__blob", "artwork", "created_by"
         ).prefetch_related(
             "track_artists__artist",
+            "genres",
             Prefetch(
                 "lyrics_versions",
                 queryset=Lyrics.objects.filter(is_active=True),

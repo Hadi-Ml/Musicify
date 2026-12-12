@@ -48,6 +48,42 @@ def embed_audio_file(self, audio_file_id):
 
 
 @shared_task
+def enrich_track_genres(track_id):
+    """Best-effort genre lookup for one canonical track.
+
+    Deezer metadata is free and keyless, but it is still optional: a timeout or
+    miss must never fail the upload/import that queued this task.
+    """
+    from .genre_lookup import lookup_track_genres
+    from .models import Track
+    from .services import assign_genres
+
+    track = (
+        Track.objects.filter(pk=track_id)
+        .prefetch_related("track_artists__artist")
+        .first()
+    )
+    if track is None:
+        return {"track_id": str(track_id), "status": "missing"}
+
+    try:
+        names = lookup_track_genres(track)
+    except Exception as exc:  # noqa: BLE001 - enrichment is best-effort
+        logger.warning("genre lookup crashed for %s: %s", track_id, exc)
+        return {"track_id": str(track_id), "status": "failed"}
+
+    if not names:
+        return {"track_id": str(track_id), "status": "missed"}
+
+    added = assign_genres(track, names)
+    return {
+        "track_id": str(track_id),
+        "status": "enriched",
+        "genres": added,
+    }
+
+
+@shared_task
 def warm_home_feed():
     """Refresh the public discovery feed before a visitor ever misses it."""
     from django.conf import settings

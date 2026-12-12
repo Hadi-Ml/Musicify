@@ -31,6 +31,7 @@ class TrackSummarySerializer(serializers.ModelSerializer):
     artist = serializers.SerializerMethodField()
     artists = serializers.SerializerMethodField()
     genre = serializers.SerializerMethodField()
+    genres = serializers.SerializerMethodField()
     durationSeconds = serializers.IntegerField(source="duration_sec", read_only=True)
     audioUrl = serializers.SerializerMethodField()
     posterUrl = serializers.SerializerMethodField()
@@ -50,6 +51,7 @@ class TrackSummarySerializer(serializers.ModelSerializer):
             "artists",
             "album",
             "genre",
+            "genres",
             "durationSeconds",
             "audioUrl",
             "posterUrl",
@@ -70,6 +72,17 @@ class TrackSummarySerializer(serializers.ModelSerializer):
 
     def get_genre(self, obj: Track) -> str:
         return clean_genre(obj.genre) or ""
+
+    def get_genres(self, obj: Track) -> list[str]:
+        names = [
+            clean_genre(genre.name)
+            for genre in obj.genres.all()
+        ]
+        cleaned = [name for name in names if name]
+        if cleaned:
+            return cleaned
+        primary = clean_genre(obj.genre)
+        return [primary] if primary else []
 
     def _media_url(self, path: str) -> str:
         share_token = self.context.get("share_token")
@@ -174,6 +187,7 @@ class HomeTrackSerializer(serializers.ModelSerializer):
     artist = serializers.SerializerMethodField()
     artists = serializers.SerializerMethodField()
     genre = serializers.SerializerMethodField()
+    genres = serializers.SerializerMethodField()
     durationSeconds = serializers.IntegerField(source="duration_sec", read_only=True)
     audioUrl = serializers.SerializerMethodField()
     posterUrl = serializers.SerializerMethodField()
@@ -189,6 +203,7 @@ class HomeTrackSerializer(serializers.ModelSerializer):
             "artists",
             "album",
             "genre",
+            "genres",
             "durationSeconds",
             "audioUrl",
             "posterUrl",
@@ -204,6 +219,17 @@ class HomeTrackSerializer(serializers.ModelSerializer):
 
     def get_genre(self, obj: Track) -> str:
         return clean_genre(obj.genre) or ""
+
+    def get_genres(self, obj: Track) -> list[str]:
+        names = [
+            clean_genre(genre.name)
+            for genre in obj.genres.all()
+        ]
+        cleaned = [name for name in names if name]
+        if cleaned:
+            return cleaned
+        primary = clean_genre(obj.genre)
+        return [primary] if primary else []
 
     def get_audioUrl(self, obj: Track) -> str | None:
         audio = getattr(obj, "audio_file", None)

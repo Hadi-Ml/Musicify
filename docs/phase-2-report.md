@@ -525,3 +525,26 @@ This keeps re-imports idempotent on `spotify_track_url`.
 | Export | embedded overlay returned; source blob hash unchanged |
 | Cache | second resolve served from `LyricsCacheEntry` without provider calls |
 | Spotify track `6mAuw7R6u4vlNneuBgnC8K` | imported “How” / The Neighbourhood, artwork + duration, lyrics resolved, export downloaded |
+
+### 10.7 Genres and duplicate-aware imports
+
+`Track.genre` remains the primary display value for older clients, but genres
+are now many-to-many (`Genre` + `Track.genres`). `assign_genres()` normalises
+composite tags such as `Alternative & Rock/Rock Pop`, creates the shared
+`Genre` rows and mirrors the first value back to `Track.genre`.
+
+Metadata sources, in order:
+
+1. An explicit upload field.
+2. The file's own ID3 `TCON` frame (read by `read_audio_metadata`).
+3. Deezer's keyless public API (`apps/catalog/genre_lookup.py`), used as a
+   best-effort background fill. Results and misses are cached; a timeout never
+   fails an upload or import. `manage.py backfill_genres` applies the same
+   lookup to rows created before enrichment existed.
+
+Imports now preflight the metadata pass against `Track`/`AudioFile` before
+calling Sunnify. A collection whose tracks all already have audio finishes
+without downloading anything, and a partially present album calls Sunnify once
+per missing track URL instead of re-downloading the whole album. One stuck
+download is killed after `SUNNIFY_DOWNLOAD_TIMEOUT` (30 minutes by default)
+and surfaces as `sunnify_timeout` instead of pinning a worker forever.

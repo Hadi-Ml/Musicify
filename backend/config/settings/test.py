@@ -52,6 +52,9 @@ SPOTIFY_IMPORT_ENABLED = True
 SPOTIFY_IMPORT_REQUIRE_QUOTA = False
 SPOTIFY_IMPORT_DAILY_LIMIT = 1000
 
+# Genre enrichment calls a public API; tests stub the lookup instead.
+GENRE_LOOKUP_ENABLED = False
+
 # Deterministic Google configuration for tests.
 SOCIALACCOUNT_PROVIDERS = {
     "google": {

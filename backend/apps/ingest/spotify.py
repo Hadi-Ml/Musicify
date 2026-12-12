@@ -24,6 +24,7 @@ import json
 import logging
 import shutil
 import tempfile
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, Callable
@@ -240,17 +241,21 @@ def run_download(
     out_dir: Path,
     *,
     popen: Callable[..., Any] | None = None,
+    timeout: float | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Run Sunnify and yield its NDJSON events.
 
     The subprocess is stopped at the end of the generator; callers must consume
-    it fully (``for event in run_download(...)``).
+    it fully (``for event in run_download(...)``). A watchdog kills a stuck
+    downloader after ``SUNNIFY_DOWNLOAD_TIMEOUT`` seconds so one bad upstream
+    request cannot occupy a Celery worker forever.
     """
     import subprocess  # local import keeps the module importable in tests
 
     popen = popen or subprocess.Popen
     command = build_command(url, out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    timeout = timeout or getattr(settings, "SUNNIFY_DOWNLOAD_TIMEOUT", 1800)
 
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as stderr_file:
         try:
@@ -267,6 +272,17 @@ def run_download(
                 code="sunnify_not_installed",
             ) from exc
 
+        timed_out = threading.Event()
+
+        def stop_on_timeout() -> None:
+            timed_out.set()
+            if process.poll() is None:
+                process.kill()
+
+        watchdog = threading.Timer(max(0.1, float(timeout)), stop_on_timeout)
+        watchdog.daemon = True
+        watchdog.start()
+
         last_error: SunnifyError | None = None
         saw_summary = False
         try:
@@ -280,12 +296,18 @@ def run_download(
                     saw_summary = True
                 yield event
         finally:
+            watchdog.cancel()
             if process.poll() is None:
                 process.kill()
             returncode = process.wait()
         stderr_file.seek(0)
         stderr = stderr_file.read().strip()
 
+    if timed_out.is_set() and returncode != 0:
+        raise SunnifyError(
+            f"Sunnify download timed out after {timeout} seconds.",
+            code="sunnify_timeout",
+        )
     if last_error is not None and (returncode != 0 or not saw_summary):
         raise last_error
     if returncode != 0 and not saw_summary:
