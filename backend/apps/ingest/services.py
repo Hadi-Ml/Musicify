@@ -172,6 +172,7 @@ def _record_track(
     used: set[int],
     *,
     single_track_url: str = "",
+    meta_entry: dict | None = None,
 ) -> tuple[str, str | None, str | None]:
     """Create/update one canonical track, its audio and library membership.
 
@@ -182,10 +183,15 @@ def _record_track(
 
     # ``sunnify download`` events only carry title/artists/file, so enrich from
     # the metadata pass (tracked by index so repeated titles map in order).
-    entry = match_metadata(event, entries, used=used)
-    if entry is not None:
-        index, meta = entry
-        used.add(index)
+    meta: dict | None = None
+    if meta_entry is not None:
+        meta = meta_entry
+    else:
+        entry = match_metadata(event, entries, used=used)
+        if entry is not None:
+            index, meta = entry
+            used.add(index)
+    if meta is not None:
         if not payload["spotify_url"] and meta.get("id"):
             payload["spotify_url"] = f"https://open.spotify.com/track/{meta['id']}"
         payload["title"] = payload["title"] or str(meta.get("title") or "")
@@ -250,6 +256,7 @@ def _record_track(
         title=payload["title"],
         artists=payload["artists"],
         album=payload["album"],
+        genre=file_meta.genre if file_meta else "",
         duration_sec=payload["duration_sec"],
         spotify_url=payload["spotify_url"],
         spotify_id=payload.get("track_id", ""),
@@ -271,6 +278,67 @@ def _record_track(
     add_to_library(account, track, source=UserSong.Source.IMPORT)
     add_to_library(system, track, source=UserSong.Source.IMPORT)
     return "landed", str(track.id), str(audio.id)
+
+
+def _entry_url(entry: dict) -> str:
+    """Return the canonical Spotify track URL for one ``info`` record."""
+    track_id = str(entry.get("id") or entry.get("track_id") or "").strip()
+    if not track_id:
+        return ""
+    return f"https://open.spotify.com/track/{track_id}"
+
+
+def _plan_downloads(
+    job: ImportJob, entries: list[dict]
+) -> tuple[list[tuple[str, dict | None]], list[str]]:
+    """Split a collection into tracks that still need downloading.
+
+    Sunnify can only download a whole album/playlist URL, so a partially
+    existing collection is downloaded track by track. Tracks already stored on
+    this instance are added to the requester's library without touching the
+    network (``skipped``), and their ids are returned for follow-up tasks.
+
+    Returns ``(sections, skipped_track_ids)`` where each section is a
+    ``(download_url, metadata_entry)`` pair.
+    """
+    urls = [url for url in (_entry_url(entry) for entry in entries) if url]
+    existing = {
+        track.spotify_track_url: track
+        for track in Track.objects.filter(spotify_track_url__in=urls).select_related(
+            "audio_file"
+        )
+    }
+    account = job.requested_by
+    system = get_system_account()
+
+    sections: list[tuple[str, dict | None]] = []
+    skipped_ids: list[str] = []
+    queued: set[str] = set()
+    for entry in entries:
+        url = _entry_url(entry)
+        track = existing.get(url) if url else None
+        if track is not None and hasattr(track, "audio_file"):
+            title = str(entry.get("title") or track.title or "Unknown track")
+            if track.moderation_status == Track.ModerationStatus.REMOVED:
+                job.failed += 1
+                job.failed_titles.append(f"{title} (removed)")
+                continue
+            add_to_library(account, track, source=UserSong.Source.IMPORT)
+            add_to_library(system, track, source=UserSong.Source.IMPORT)
+            job.skipped += 1
+            skipped_ids.append(str(track.id))
+            continue
+        if url:
+            if url in queued:
+                # The same track appears twice in a playlist; the first
+                # download will cover it.
+                job.skipped += 1
+                continue
+            queued.add(url)
+        # A record without an id cannot be selected individually; fall back to
+        # the original collection URL so Sunnify can still resolve it.
+        sections.append((url or job.spotify_url, entry if url else None))
+    return sections, skipped_ids
 
 
 def _finish(job: ImportJob, *, error_code: str = "", message: str = "") -> None:
@@ -334,55 +402,85 @@ def process_job(job: ImportJob, *, enqueue_followups: bool = True) -> ImportJob:
     entries = metadata_entries(info)
     used: set[int] = set()
     single_track_url = job.spotify_url if "/track/" in job.spotify_url else ""
+    sections: list[tuple[str, dict | None]] = [(job.spotify_url, None)]
     if entries:
         # ``run_started`` from Sunnify no longer reports a total; the metadata
         # pass gives us the real collection size for a useful progress bar.
         job.total = len(entries)
-        job.save(update_fields=["total"])
+        if any(not _entry_url(entry) for entry in entries):
+            # Without per-track ids there is no way to select missing tracks.
+            # Fall back to one collection run; the DB-level duplicate check
+            # still prevents a second Track row.
+            sections = [(job.spotify_url, None)]
+            job.save(update_fields=["total"])
+        else:
+            try:
+                sections, already_present = _plan_downloads(job, entries)
+            except Exception as exc:  # noqa: BLE001 - keep the job record truthful
+                logger.exception("import %s could not check existing tracks", job.id)
+                _finish(job, error_code="import_crashed", message=str(exc))
+                return job
+            track_ids.extend(already_present)
+            job.save(update_fields=["total", "skipped", "failed", "failed_titles"])
+            if not sections:
+                # Every track is already on the server: finish without invoking
+                # Sunnify at all. This is the common "re-import the same album" case.
+                _finish(job)
+                if enqueue_followups:
+                    _enqueue_followups(track_ids, audio_ids)
+                return job
 
     try:
-        for event in run_download(job.spotify_url, folder):
-            kind = event["event"]
-            if kind == EVENT_RUN_STARTED:
-                total = event.get("total") or event.get("track_count")
-                if total is not None:
-                    try:
-                        job.total = int(total)
-                    except (TypeError, ValueError):
-                        pass
-            elif kind == EVENT_TRACK_DONE:
-                outcome, track_id, audio_id = _record_track(
-                    job, event, entries, used, single_track_url=single_track_url
-                )
-                if outcome == "landed":
-                    job.landed += 1
-                    if track_id:
-                        track_ids.append(track_id)
-                    if audio_id:
-                        audio_ids.append(audio_id)
-                elif outcome == "skipped":
+        for download_url, meta_entry in sections:
+            for event in run_download(download_url, folder):
+                kind = event["event"]
+                if kind == EVENT_RUN_STARTED:
+                    total = event.get("total") or event.get("track_count")
+                    if total is not None and not entries:
+                        try:
+                            job.total = int(total)
+                        except (TypeError, ValueError):
+                            pass
+                elif kind == EVENT_TRACK_DONE:
+                    outcome, track_id, audio_id = _record_track(
+                        job,
+                        event,
+                        entries,
+                        used,
+                        single_track_url=single_track_url,
+                        meta_entry=meta_entry,
+                    )
+                    if outcome == "landed":
+                        job.landed += 1
+                        if track_id:
+                            track_ids.append(track_id)
+                        if audio_id:
+                            audio_ids.append(audio_id)
+                    elif outcome == "skipped":
+                        job.skipped += 1
+                    else:
+                        job.failed += 1
+                elif kind == EVENT_TRACK_SKIPPED:
                     job.skipped += 1
-                else:
-                    job.failed += 1
-            elif kind == EVENT_TRACK_SKIPPED:
-                job.skipped += 1
-            elif kind == EVENT_RUN_SUMMARY:
-                landed = event.get("landed") or event.get("downloaded")
-                if landed is not None:
-                    try:
-                        job.total = max(job.total, int(landed) + job.failed + job.skipped)
-                    except (TypeError, ValueError):
-                        pass
+                elif kind == EVENT_RUN_SUMMARY:
+                    # Per-track downloads report a summary each; only a single
+                    # collection run can reconcile the job total.
+                    landed = event.get("landed") or event.get("downloaded")
+                    if landed is not None and not entries:
+                        try:
+                            job.total = max(job.total, int(landed) + job.failed + job.skipped)
+                        except (TypeError, ValueError):
+                            pass
 
-            job.save(
-                update_fields=[
-                    "total",
-                    "landed",
-                    "skipped",
-                    "failed",
-                    "failed_titles",
-                ]
-            )
+                job.save(
+                    update_fields=[
+                        "total",
+                        "landed",
+                        "skipped",
+                        "failed",
+                        "failed_titles",
+                    ]
+                )
     except SunnifyError as exc:
         logger.warning("import %s failed: %s", job.id, exc.message)
         _finish(job, error_code=exc.code, message=exc.message)
@@ -400,11 +498,13 @@ def process_job(job: ImportJob, *, enqueue_followups: bool = True) -> ImportJob:
 
 
 def _enqueue_followups(track_ids: list[str], audio_ids: list[str]) -> None:
-    """Chain lyric collection for every track that landed.
+    """Chain lyric collection and genre enrichment for every track that landed.
 
     Audio exports are generated on demand now; stored blobs stay immutable.
     """
+    from apps.catalog.tasks import enrich_track_genres
     from apps.lyrics.tasks import collect_lyrics
 
     for track_id in track_ids:
         collect_lyrics.delay(track_id)
+        enrich_track_genres.delay(track_id)

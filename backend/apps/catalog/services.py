@@ -19,12 +19,14 @@ from apps.accounts.constants import AccountRole, AccountStatus
 from apps.core.models import AuditLog, Notification
 from apps.moderation.models import ModerationAction
 
+from .genres import clean_genre
 from .home import invalidate_home_feed
 from .models import (
     Artwork,
     Artist,
     AudioBlob,
     AudioFile,
+    Genre,
     Track,
     TrackArtist,
     UserSong,
@@ -201,6 +203,7 @@ class AudioMetadata:
     title: str
     artist: str
     album: str
+    genre: str
     duration_sec: int
     isrc: str
     artwork: Artwork | None
@@ -227,12 +230,14 @@ def read_audio_metadata(path: Path, *, fallback_title: str = "") -> AudioMetadat
     title = first("TIT2") or fallback_title or path.stem
     artist = first("TPE1")
     album = first("TALB")
+    genre = first("TCON")
     isrc = first("TSRC")
     duration_sec = int(round(getattr(audio.info, "length", 0) or 0))
     return AudioMetadata(
         title=title.strip(),
         artist=artist.strip(),
         album=album.strip(),
+        genre=genre.strip(),
         duration_sec=max(0, duration_sec),
         isrc=isrc.strip(),
         artwork=extract_artwork(path),
@@ -259,6 +264,59 @@ def attach_artists(track: Track, names: list[str]) -> None:
         )
 
 
+def _genre_objects(names: list[str]) -> tuple[list[Genre], list[str]]:
+    objects: list[Genre] = []
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw in names:
+        for piece in re.split(r"[/;|]|\s+&\s+", raw or ""):
+            name = clean_genre(piece)
+            if name is None:
+                continue
+            key = name.casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            cleaned.append(name)
+            genre = Genre.objects.filter(name__iexact=name).first()
+            if genre is None:
+                genre = Genre.objects.create(name=name)
+            objects.append(genre)
+    return objects, cleaned
+
+
+def assign_genres(
+    track: Track,
+    names: list[str] | tuple[str, ...],
+    *,
+    primary: str = "",
+    replace: bool = False,
+) -> list[str]:
+    """Attach cleaned genres to a track and mirror the primary name.
+
+    Imports and metadata enrichment add genres without dropping a user's
+    existing choice. ``replace`` is for explicit uploads where the submitted
+    genre is the full set.
+    """
+    values = list(names)
+    if primary:
+        values.insert(0, primary)
+    objects, cleaned = _genre_objects(values)
+    if not objects:
+        return []
+    if replace:
+        track.genres.set(objects)
+    else:
+        track.genres.add(*objects)
+
+    chosen = clean_genre(primary) or cleaned[0]
+    if chosen and track.genre != chosen:
+        track.genre = chosen
+        track.save(update_fields=["genre"])
+    invalidate_home_feed()
+    return cleaned
+
+
 @transaction.atomic
 def create_track(
     *,
@@ -267,6 +325,8 @@ def create_track(
     artists: list[str] | None = None,
     album: str = "",
     genre: str = "",
+    genres: list[str] | None = None,
+    replace_genres: bool = False,
     duration_sec: int = 0,
     isrc: str = "",
     spotify_url: str = "",
@@ -338,6 +398,18 @@ def create_track(
             track.save(update_fields=changed)
 
     attach_artists(track, artists or ([artist] if artist else []))
+    requested_genres = list(genres or [])
+    if genre:
+        requested_genres.insert(0, genre)
+    if not requested_genres and track.genre:
+        requested_genres.append(track.genre)
+    if requested_genres:
+        assign_genres(
+            track,
+            requested_genres,
+            primary=genre or track.genre,
+            replace=replace_genres,
+        )
     invalidate_home_feed()
     return track, created
 
@@ -412,12 +484,15 @@ def import_uploaded_file(
     meta.title = (title or meta.title).strip() or "Unknown track"
     meta.artist = (artist or meta.artist).strip()
     meta.album = (album or meta.album).strip()
+    meta.genre = (genre or meta.genre).strip()
+    replace_genres = bool((genre or "").strip())
 
     track, _ = create_track(
         title=meta.title,
         artist=meta.artist,
         album=meta.album,
-        genre=genre.strip(),
+        genre=meta.genre,
+        replace_genres=replace_genres,
         duration_sec=meta.duration_sec,
         isrc=meta.isrc,
         source_type=Track.SourceType.UPLOADED_FILE,
@@ -435,6 +510,17 @@ def import_uploaded_file(
         source.unlink(missing_ok=True)
 
     membership = add_to_library(account, track, source=UserSong.Source.UPLOAD)
+
+    if (
+        getattr(settings, "GENRE_LOOKUP_ENABLED", True)
+        and not track.genres.exists()
+    ):
+        from django.db import transaction
+
+        from .tasks import enrich_track_genres
+
+        track_id = str(track.id)
+        transaction.on_commit(lambda: enrich_track_genres.delay(track_id))
     return track, audio, membership
 
 

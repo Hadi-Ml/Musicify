@@ -21,7 +21,7 @@ METADATA_LINE = re.compile(r"^\s*\[[a-zA-Z]+:")
 #: The standard LRC header tags. Used by the text/SYLT extractors so a lyric
 #: line such as ``[Chorus: everybody]`` is not mistaken for a header.
 TAG_LINE = re.compile(
-    r"^\s*\[(?:al|ar|au|by|length|offset|re|ti|tool|ve):", re.IGNORECASE
+    r"^\s*\[(?:al|ar|au|by|id|length|offset|re|ti|tool|ve):", re.IGNORECASE
 )
 OFFSET_TAG = re.compile(r"^\s*\[offset:\s*([+-]?\d+)\s*\]\s*$", re.IGNORECASE)
 

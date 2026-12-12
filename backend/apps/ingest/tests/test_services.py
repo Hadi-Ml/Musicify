@@ -151,6 +151,119 @@ def test_process_job_is_resume_safe(user, tmp_path, monkeypatch):
     assert (job.landed, job.skipped, job.failed) == (0, 1, 0)
 
 
+@override_settings(SPOTIFY_IMPORT_REQUIRE_QUOTA=False)
+def test_process_job_skips_present_tracks_before_downloading(user, tmp_path, monkeypatch):
+    monkeypatch.setattr(services, "output_root", lambda: tmp_path)
+    monkeypatch.setattr(
+        services,
+        "fetch_info",
+        lambda url: {
+            "type": "track",
+            "id": "abcdefghij",
+            "title": "Imported Song",
+            "artists": ["Primary Artist"],
+            "album": "Imported Album",
+            "duration_ms": 180_000,
+        },
+    )
+    monkeypatch.setattr(services, "run_download", _fake_run(tmp_path))
+    first = ImportJob.objects.create(requested_by=user, spotify_url=TRACK_URL)
+    process_job(first, enqueue_followups=False)
+    existing = Track.objects.get(spotify_track_url=TRACK_URL)
+
+    def must_not_download(*args, **kwargs):
+        raise AssertionError("already-present track must not be downloaded again")
+
+    monkeypatch.setattr(services, "run_download", must_not_download)
+    monkeypatch.setattr(
+        services,
+        "fetch_info",
+        lambda url: {
+            "type": "album",
+            "tracks": [
+                {
+                    "id": "abcdefghij",
+                    "title": "Imported Song",
+                    "artists": ["Primary Artist"],
+                    "album": "Imported Album",
+                }
+            ],
+        },
+    )
+    second = ImportJob.objects.create(
+        requested_by=user, spotify_url="https://open.spotify.com/album/abcdefghij"
+    )
+
+    process_job(second, enqueue_followups=False)
+    second.refresh_from_db()
+
+    assert second.status == ImportJob.Status.SUCCEEDED
+    assert (second.total, second.landed, second.skipped, second.failed) == (1, 0, 1, 0)
+    assert Track.objects.count() == 1
+    assert UserSong.objects.filter(account=user, track=existing).exists()
+
+
+def test_process_job_downloads_only_missing_album_tracks(user, tmp_path, monkeypatch):
+    monkeypatch.setattr(services, "output_root", lambda: tmp_path)
+
+    # Seed the first track through a normal single-track import.
+    monkeypatch.setattr(
+        services,
+        "fetch_info",
+        lambda url: {
+            "type": "track",
+            "id": "abcdefghij",
+            "title": "First",
+            "artists": ["A"],
+            "album": "Album",
+            "duration_ms": 120_000,
+        },
+    )
+    monkeypatch.setattr(services, "run_download", _fake_run(tmp_path))
+    seed = ImportJob.objects.create(requested_by=user, spotify_url=TRACK_URL)
+    process_job(seed, enqueue_followups=False)
+
+    second_url = "https://open.spotify.com/track/zzzzzzzzzz"
+    requested: list[str] = []
+
+    def missing_runner(url, out_dir):
+        requested.append(url)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        audio = out_dir / "second.mp3"
+        audio.write_bytes(b"\0" * 16)
+        yield {"event": "run_started", "total": 1}
+        yield {
+            "event": "track_done",
+            "title": "Second",
+            "artists": "B",
+            "file": str(audio),
+        }
+        yield {"event": "run_summary", "landed": 1}
+
+    monkeypatch.setattr(services, "run_download", missing_runner)
+    monkeypatch.setattr(
+        services,
+        "fetch_info",
+        lambda url: {
+            "type": "album",
+            "tracks": [
+                {"id": "abcdefghij", "title": "First", "artists": ["A"]},
+                {"id": "zzzzzzzzzz", "title": "Second", "artists": ["B"]},
+            ],
+        },
+    )
+    job = ImportJob.objects.create(
+        requested_by=user, spotify_url="https://open.spotify.com/album/abcdefghij"
+    )
+
+    process_job(job, enqueue_followups=False)
+    job.refresh_from_db()
+
+    assert requested == [second_url]
+    assert (job.total, job.landed, job.skipped, job.failed) == (2, 1, 1, 0)
+    assert Track.objects.filter(spotify_track_url=second_url).exists()
+
+
 @override_settings(SPOTIFY_IMPORT_REQUIRE_QUOTA=True)
 def test_process_job_enforces_quota(user, tmp_path, monkeypatch):
     user.upload_quota_mb = 1

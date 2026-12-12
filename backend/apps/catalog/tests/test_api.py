@@ -65,6 +65,8 @@ def test_upload_creates_shared_track_blob_and_membership(user, client_for, media
     blob = AudioBlob.objects.get()
     assert track.title == "Uploaded Track"
     assert track.genre == "Rock"
+    assert list(track.genres.values_list("name", flat=True)) == ["Rock"]
+    assert response.data["genres"] == ["Rock"]
     assert track.created_by == user
     assert track.source_type == Track.SourceType.UPLOADED_FILE
     assert track.audio_file.blob == blob

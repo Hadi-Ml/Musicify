@@ -2,6 +2,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from apps.catalog.models import Track, TrackArtist, Artist, UserSong
+from apps.catalog.services import assign_genres
 
 
 def _public_track(user, title, genre="", album="", artist=""):
@@ -13,6 +14,8 @@ def _public_track(user, title, genre="", album="", artist=""):
         source_type=Track.SourceType.UPLOADED_FILE,
         visibility=Track.Visibility.PUBLIC,
     )
+    if genre:
+        assign_genres(track, [genre])
     if artist:
         person = Artist.objects.create(name=artist)
         TrackArtist.objects.create(

@@ -1,4 +1,5 @@
 import json
+import threading
 
 import pytest
 from django.test import override_settings
@@ -121,6 +122,55 @@ def test_run_download_reports_missing_binary(tmp_path, monkeypatch):
             list(run_download("https://open.spotify.com/track/x", tmp_path, popen=fake_popen))
 
     assert excinfo.value.code == "sunnify_not_installed"
+
+
+def test_run_download_kills_a_hung_process(tmp_path):
+    class BlockingProcess:
+        def __init__(self):
+            self.returncode = None
+            self.killed = False
+            self.released = threading.Event()
+
+        def poll(self):
+            return self.returncode
+
+        def wait(self):
+            return self.returncode
+
+        def kill(self):
+            self.killed = True
+            self.returncode = -9
+            self.released.set()
+
+        @property
+        def stdout(self):
+            released = self.released
+
+            def lines():
+                released.wait(5)
+                return
+                yield  # pragma: no cover - makes this a generator
+
+            return lines()
+
+    process = BlockingProcess()
+
+    def fake_popen(command, **kwargs):
+        return process
+
+    with override_settings(SUNNIFY_BIN="sunnify"):
+        with pytest.raises(SunnifyError) as excinfo:
+            list(
+                run_download(
+                    "https://open.spotify.com/track/x",
+                    tmp_path,
+                    popen=fake_popen,
+                    timeout=0.05,
+                )
+            )
+
+    assert process.killed
+    assert excinfo.value.code == "sunnify_timeout"
 
 
 def test_is_available_checks_path(monkeypatch):

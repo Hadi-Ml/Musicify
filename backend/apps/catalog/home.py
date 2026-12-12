@@ -14,14 +14,14 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from .genres import clean_genre
-from .models import Track, TrackArtist
+from .models import Genre, Track, TrackArtist
 from .serializers import (
     HomeArtistSerializer,
     HomeGenreSerializer,
     HomeTrackSerializer,
 )
 
-HOME_FEED_CACHE_KEY = "catalog:home:v3"
+HOME_FEED_CACHE_KEY = "catalog:home:v4"
 SECTION_LIMIT = 12
 GENRE_LIMIT = 8
 ARTIST_LIMIT = 8
@@ -36,7 +36,7 @@ def _public_tracks():
 
 def _decorated_tracks():
     return _public_tracks().select_related("artwork", "audio_file__blob").prefetch_related(
-        "track_artists__artist"
+        "track_artists__artist", "genres"
     )
 
 
@@ -50,17 +50,18 @@ def _poster_url(track: Track | None) -> str | None:
 
 def _build_genres() -> tuple[list[dict], int]:
     rows = list(
-        _public_tracks()
-        .exclude(genre="")
-        .values("genre")
-        .annotate(track_count=Count("id"))
-        .order_by("-track_count", "genre")
+        Genre.objects.filter(
+            tracks__visibility=Track.Visibility.PUBLIC,
+            tracks__moderation_status=Track.ModerationStatus.ACTIVE,
+        )
+        .annotate(track_count=Count("tracks", distinct=True))
+        .order_by("-track_count", "name")
     )
 
     # Group case-insensitively so "Metal" and "metal" do not become two tiles.
     grouped: dict[str, dict] = {}
     for row in rows:
-        name = clean_genre(row["genre"])
+        name = clean_genre(row.name)
         if name is None:
             continue
         key = name.casefold()
@@ -68,16 +69,16 @@ def _build_genres() -> tuple[list[dict], int]:
         if current is None:
             grouped[key] = {
                 "name": name,
-                "track_count": int(row["track_count"]),
+                "track_count": int(row.track_count),
             }
         else:
-            current["track_count"] += int(row["track_count"])
+            current["track_count"] += int(row.track_count)
 
     total = len(grouped)
     ordered = sorted(grouped.values(), key=lambda item: (-item["track_count"], item["name"]))
     genres: list[dict] = []
     for item in ordered[:GENRE_LIMIT]:
-        base = _public_tracks().filter(genre__iexact=item["name"])
+        base = _public_tracks().filter(genres__name__iexact=item["name"])
         latest = (
             base.filter(Q(artwork__isnull=False) | ~Q(artwork_url=""))
             .select_related("artwork")

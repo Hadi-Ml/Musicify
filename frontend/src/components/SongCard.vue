@@ -46,7 +46,9 @@ const duration = computed(() => formatClock(props.track.durationSeconds * 1000))
         </svg>
       </button>
 
-      <span v-if="track.genre" class="song-card__genre">{{ track.genre }}</span>
+      <span v-if="track.genres?.length || track.genre" class="song-card__genre">
+        {{ track.genres?.length ? track.genres.join(' · ') : track.genre }}
+      </span>
     </div>
 
     <div class="song-card__body">

@@ -7,6 +7,8 @@ chip, card or filter.
 
 from __future__ import annotations
 
+import re
+
 #: Values that clients send when the field was never filled in.
 BLOCKED_GENRES = frozenset(
     {
@@ -24,6 +26,8 @@ BLOCKED_GENRES = frozenset(
 def clean_genre(value: str | None) -> str | None:
     """Return a display-ready genre, or ``None`` for placeholders."""
     name = " ".join((value or "").split())
+    # ID3v2.3 TCON may use "(17)Rock" or "(17)" numeric genre references.
+    name = re.sub(r"^\(\d+\)\s*", "", name).strip()
     if not name or name.isdigit():
         return None
     if name.casefold() in BLOCKED_GENRES:

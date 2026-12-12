@@ -37,6 +37,7 @@ export interface ApiTrack {
   artists: string[]
   album: string
   genre: string
+  genres?: string[]
   durationSeconds: number
   audioUrl: string | null
   posterUrl: string | null
@@ -60,6 +61,7 @@ export interface ApiCardTrack {
   artist: string
   album: string
   genre: string
+  genres?: string[]
   durationSeconds: number
   posterUrl: string | null
   inLibrary?: boolean
