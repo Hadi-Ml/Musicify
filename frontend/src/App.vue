@@ -52,7 +52,7 @@ async function signOut(): Promise<void> {
     <header class="site-header">
       <RouterLink class="brand" to="/" @click="goHome">
         <span class="brand__mark" aria-hidden="true">
-          <img :src="logoMark" alt="" width="44" height="44" />
+          <img :src="logoMark" alt="" width="52" height="52" />
         </span>
         <span class="brand__text">
           Musicify
