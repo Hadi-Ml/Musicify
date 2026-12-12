@@ -5,7 +5,7 @@ import { useHomeLink } from '@/composables/useHomeLink'
 
 const year = new Date().getFullYear()
 const githubUrl = 'https://github.com/Hadi-Ml/Musicify'
-const logoMark = `${import.meta.env.BASE_URL}brand/musicify-mark.png`
+const logoMark = `${import.meta.env.BASE_URL}brand/musicify-mark.png?v=2`
 const goHome = useHomeLink()
 </script>
 

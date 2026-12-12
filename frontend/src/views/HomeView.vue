@@ -15,7 +15,7 @@ const catalog = useCatalogStore()
 const player = usePlayerStore()
 
 const searchInput = ref<HTMLInputElement | null>(null)
-const logoMark = `${import.meta.env.BASE_URL}brand/musicify-mark.png`
+const logoMark = `${import.meta.env.BASE_URL}brand/musicify-mark.png?v=2`
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 

@@ -28,7 +28,7 @@ usePosterTheme(themePoster, themeSeed, themeActive)
 const displayName = computed(() => auth.user?.display_name || auth.user?.email || 'Signed in')
 // Public-dir asset. A bound attribute keeps Vite from trying to resolve the
 // absolute URL as a module import during the production build.
-const logoMark = `${import.meta.env.BASE_URL}brand/musicify-mark.png`
+const logoMark = `${import.meta.env.BASE_URL}brand/musicify-mark.png?v=2`
 // The full player and share pages carry their own audio; reserve shell padding
 // for the pinned bar everywhere else. Both routes hide the pinned bar so the
 // page never shows two transports at once.
