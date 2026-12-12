@@ -144,18 +144,10 @@ button {
 
 .brand__mark {
   display: grid;
-  width: 3.2rem;
-  height: 3.2rem;
+  width: 3.4rem;
+  height: 3.4rem;
   flex: none;
   place-items: center;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 17px;
-  background:
-    radial-gradient(circle at 32% 22%, rgba(var(--accent-rgb), 0.26), transparent 62%), #080b14;
-  box-shadow:
-    0 8px 30px rgba(var(--accent-deep-rgb), 0.34),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.03);
   transition: transform 180ms ease;
 }
 
@@ -1738,9 +1730,8 @@ button {
   }
 
   .brand__mark {
-    width: 2.95rem;
-    height: 2.95rem;
-    border-radius: 16px;
+    width: 3.1rem;
+    height: 3.1rem;
   }
 
   .site-nav {
