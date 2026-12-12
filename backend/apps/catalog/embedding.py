@@ -33,7 +33,7 @@ WORD_STAMP = re.compile(r"<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>")
 # Only real LRC header tags are removed from the visible lyric. A broad
 # ``[word:`` rule would also delete bracket-style lyric lines.
 METADATA_LINE = re.compile(
-    r"^\s*\[(?:al|ar|au|by|length|offset|re|ti|tool|ve):", re.IGNORECASE
+    r"^\s*\[(?:al|ar|au|by|id|length|offset|re|ti|tool|ve):", re.IGNORECASE
 )
 
 SYNC_FORMAT_MILLISECONDS = 2

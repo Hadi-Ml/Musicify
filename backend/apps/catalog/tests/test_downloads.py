@@ -1,6 +1,6 @@
 from rest_framework.test import APIClient
 
-from apps.catalog.exports import download_basename
+from apps.catalog.exports import download_basename, lrc_header, render_lrc_export
 from apps.catalog.models import Artist, Track, TrackArtist
 from apps.lyrics.models import Lyrics, UserLyrics
 
@@ -27,9 +27,47 @@ def test_lrc_download_uses_the_same_filename_stem_as_the_mp3(user, track):
     response = _client(user).get(f"/api/songs/{track.id}/download/?kind=lrc")
 
     assert response.status_code == 200
-    assert response.content.decode("utf-8") == "[00:01.00]Hello\n[00:02.00]World\n"
+    assert response.content.decode("utf-8") == (
+        f"{lrc_header(track)}\n[00:01.00]Hello\n[00:02.00]World\n"
+    )
     assert 'filename="Test Track.lrc"' in response["Content-Disposition"]
+    assert response["Cache-Control"] == "private, no-cache"
     assert download_basename(track) == "Test Track"
+
+
+def test_lrc_header_carries_track_metadata_and_musicify_editor(user, track):
+    track.title = "Overflow"
+    track.album = "From Zero"
+    track.duration_sec = 204
+    track.save(update_fields=["title", "album", "duration_sec"])
+    artist = Artist.objects.create(name="Linkin Park")
+    TrackArtist.objects.create(track=track, artist=artist)
+    _lyrics(track, "[00:01.00]Hello")
+
+    response = _client(user).get(f"/api/songs/{track.id}/download/?kind=lrc")
+
+    lines = response.content.decode("utf-8").splitlines()
+    assert lines[:7] == [
+        f"[id: {track.id.hex[:8]}]",
+        "[ar:Linkin Park]",
+        "[al:From Zero]",
+        "[ti:Overflow]",
+        "[length:03:24.00]",
+        "[re:Musicify]",
+        "[ve:v0.1.0]",
+    ]
+    assert lines[7:] == ["[00:01.00]Hello"]
+
+
+def test_lrc_export_replaces_existing_header_tags(track):
+    content = render_lrc_export(
+        track,
+        "[ar:Stale]\n[ti:Stale]\n[offset:500]\n[00:01.00]Hello",
+    )
+
+    assert content.count("[ar:") == 1
+    assert "[ti:Test Track]" in content
+    assert "[offset:500]" in content
 
 
 def test_lrc_download_prefers_the_users_final_lyrics(user, track):
@@ -45,8 +83,12 @@ def test_lrc_download_prefers_the_users_final_lyrics(user, track):
     mine = _client(user).get(f"/api/songs/{track.id}/download/?kind=lrc&lyrics=mine")
     canonical = _client(user).get(f"/api/songs/{track.id}/download/?kind=lrc&lyrics=canonical")
 
-    assert mine.content.decode("utf-8") == "[00:03.00]My final edit\n"
-    assert canonical.content.decode("utf-8") == "[00:01.00]Canonical\n"
+    assert mine.content.decode("utf-8") == render_lrc_export(
+        track, "[00:03.00]My final edit"
+    )
+    assert canonical.content.decode("utf-8") == render_lrc_export(
+        track, "[00:01.00]Canonical"
+    )
 
 
 def test_lrc_download_through_a_share_link_is_canonical(user, track):
@@ -65,7 +107,9 @@ def test_lrc_download_through_a_share_link_is_canonical(user, track):
     )
 
     assert response.status_code == 200
-    assert response.content.decode("utf-8") == "[00:01.00]Canonical\n"
+    assert response.content.decode("utf-8") == render_lrc_export(
+        track, "[00:01.00]Canonical"
+    )
 
 
 def test_lrc_download_without_lyrics_returns_a_clear_conflict(user, track):

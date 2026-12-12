@@ -6,7 +6,7 @@
  */
 
 const UNSAFE_FILENAME = /[\\/:*?"<>|]+/g
-const METADATA_LINE = /^\s*\[(?:al|ar|au|by|length|offset|re|ti|tool|ve):/i
+const METADATA_LINE = /^\s*\[(?:al|ar|au|by|id|length|offset|re|ti|tool|ve):/i
 const WORD_STAMP = /<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>/g
 const LINE_STAMP = /\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/g
 
